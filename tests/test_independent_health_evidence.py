@@ -47,12 +47,19 @@ def data():
             {"event_type": "schedule_probe.observed",
              "actor_type": "system", "actor_ref": "schedule-probe",
              "created_at": (NOW - timedelta(minutes=m)).isoformat(),
-             "payload": {"work_detected": False, "queue_diagnostics": {
+             "payload": {"work_detected": False, "work_classes": [], "queue_diagnostics": {
                 "queue_signal_source": "authoritative_rpc",
                 "queued_tasks": 0, "queued_execution_tasks": 0,
                 "eligible_product_tasks": 0,
                 "stale_integration_change_sets": 0,
                 "queued_execution_without_queued_run": 0,
+                "queued_without_product_run": 0,
+                "queued_without_product_run_but_portfolio_eligible": 0,
+                "queued_without_product_run_and_not_portfolio_eligible": 0,
+                "portfolio_dispatch_candidate_count": 0,
+                "run_status_partitions_at_limit": [],
+                "task_status_partitions_at_limit": [],
+                "linked_task_lookup_truncated": 0,
             }}}
             for m in (4, 19, 34)
         ],
@@ -183,6 +190,52 @@ class IndependentHealthTests(unittest.TestCase):
                 altered["events"][2]["created_at"] = (NOW - timedelta(minutes=60)).isoformat()
             with self.subTest(mutation=mutation), self.assertRaises(HealthEvidenceBlocked):
                 Sources(altered).verify()
+
+    def test_real_non_dispatchable_queue_is_not_false_idle(self):
+        d = data()
+        for event in d["events"]:
+            event["payload"]["queue_diagnostics"].update(
+                queued_tasks=3, queued_without_product_run=3,
+                queued_without_product_run_and_not_portfolio_eligible=3,
+                pending_work_unit_hint=True,
+            )
+        self.assertEqual(Sources(d).verify().active_projects, 2)
+
+    def test_nonempty_idle_queue_must_have_complete_consistent_admission_evidence(self):
+        baseline = data()
+        for event in baseline["events"]:
+            event["payload"]["queue_diagnostics"].update(
+                queued_tasks=3, queued_without_product_run=3,
+                queued_without_product_run_and_not_portfolio_eligible=3,
+                pending_work_unit_hint=True,
+            )
+        mutations = (
+            lambda diag: diag.update(eligible_product_tasks=1),
+            lambda diag: diag.update(queued_execution_tasks=1),
+            lambda diag: diag.update(portfolio_dispatch_candidate_count=1),
+            lambda diag: diag.update(
+                queued_without_product_run_but_portfolio_eligible=1,
+                queued_without_product_run_and_not_portfolio_eligible=2),
+            lambda diag: diag.update(queued_tasks=4),
+            lambda diag: diag.update(queued_without_product_run=2),
+            lambda diag: diag.update(queued_without_product_run_and_not_portfolio_eligible=-1),
+            lambda diag: diag.update(portfolio_dispatch_candidate_count="0"),
+            lambda diag: diag.update(portfolio_dispatch_candidate_count=False),
+            lambda diag: diag.pop("queued_without_product_run_and_not_portfolio_eligible"),
+            lambda diag: diag.update(run_status_partitions_at_limit=["queued"]),
+            lambda diag: diag.update(task_status_partitions_at_limit=["queued"]),
+            lambda diag: diag.update(linked_task_lookup_truncated=1),
+            lambda diag: diag.pop("linked_task_lookup_truncated"),
+        )
+        for mutate in mutations:
+            d = copy.deepcopy(baseline)
+            mutate(d["events"][0]["payload"]["queue_diagnostics"])
+            with self.subTest(mutation=repr(mutate)), self.assertRaises(HealthEvidenceBlocked):
+                Sources(d).verify()
+        d = copy.deepcopy(baseline)
+        d["events"][1]["payload"]["work_classes"] = ["dispatch"]
+        with self.assertRaises(HealthEvidenceBlocked):
+            Sources(d).verify()
 
     def test_two_latest_scheduler_events_not_old_selected_success(self):
         for mutation in (

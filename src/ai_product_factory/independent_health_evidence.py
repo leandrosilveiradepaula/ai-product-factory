@@ -129,9 +129,42 @@ def verify_probes(
             "health_scheduler_inconsistent_lineage",
         )
         if details["work_detected"] is False:
+            # A pending work-unit hint is not runnable work. The authoritative
+            # probe also classifies queued tasks with no product run against
+            # portfolio admission. Accept an idle nonempty queue ONLY if the
+            # complete, untruncated inventory accounts for every task as
+            # non-dispatchable. Missing or contradictory counters fail closed.
+            partition_fields = (
+                "queued_without_product_run",
+                "queued_without_product_run_but_portfolio_eligible",
+                "queued_without_product_run_and_not_portfolio_eligible",
+                "portfolio_dispatch_candidate_count",
+                "linked_task_lookup_truncated",
+            )
             require(
-                diag["queued_tasks"] == 0 and diag["eligible_product_tasks"] == 0
-                and diag["queued_execution_tasks"] == 0,
+                all(type(diag.get(field)) is int and diag[field] >= 0
+                    for field in partition_fields)
+                and diag.get("run_status_partitions_at_limit") == []
+                and diag.get("task_status_partitions_at_limit") == []
+                and diag["linked_task_lookup_truncated"] == 0
+                and details.get("work_classes") == [],
+                "health_scheduler_idle_inventory_unverified",
+            )
+            require(
+                diag["queued_without_product_run"]
+                    == diag["queued_without_product_run_but_portfolio_eligible"]
+                    + diag["queued_without_product_run_and_not_portfolio_eligible"]
+                and diag["queued_tasks"]
+                    == diag["eligible_product_tasks"] + diag["queued_without_product_run"],
+                "health_scheduler_inconsistent_lineage",
+            )
+            require(
+                diag["eligible_product_tasks"] == 0
+                and diag["queued_execution_tasks"] == 0
+                and diag["portfolio_dispatch_candidate_count"] == 0
+                and diag["queued_without_product_run_but_portfolio_eligible"] == 0
+                and diag["queued_tasks"]
+                    == diag["queued_without_product_run_and_not_portfolio_eligible"],
                 "health_scheduler_false_idle",
             )
         observed = timestamp(event.get("created_at"))
