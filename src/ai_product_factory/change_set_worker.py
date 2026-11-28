@@ -608,9 +608,10 @@ class ChangeSetBuilderWorker:
         assignment["scope_keys"]=resolved_scopes
         enriched=dict(source)
         enriched["assignment"]=assignment
-        enriched["verified_new_file_paths"]=[
-            p for p in resolved_scopes if p in precise_scopes and p not in all_paths
-        ]
+        enriched.pop("verified_new_file_paths", None)
+        new_file_paths=[p for p in resolved_scopes if p in precise_scopes and p not in all_paths]
+        if new_file_paths:
+            enriched["verified_new_file_paths"]=new_file_paths
         if readonly_migration_context:
             enriched["verified_readonly_migration_context_paths"] = readonly_migration_context
         # A semantic call-site scope is an evidence requirement, not a grant

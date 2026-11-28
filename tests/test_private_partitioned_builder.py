@@ -161,4 +161,4 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(len(packet.payload["repository"]["verified_source_projections"]),1)
             self.assertNotIn("sb_"+"secret_",json.dumps(packet.payload))
         with self.assertRaisesRegex(PermissionError,"redacted secret"):
-            worker._repository_snapshot_with_safety(source=source,base_commit="a"*40")
+            worker._repository_snapshot_with_safety(source=source,base_commit="a"*40)
