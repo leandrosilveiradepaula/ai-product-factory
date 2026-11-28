@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse,json,os,socket,re,uuid
+import argparse,json,os,socket,re,uuid,time
 from decimal import Decimal, InvalidOperation
 from .model_executor import ModelExecutor
 from .metered_provider import MeteredPrimaryProvider
@@ -284,6 +284,9 @@ def run_direct_once(worker_id:str,agent_key:str|None=None,run_id:str|None=None)-
    preflight_github.assert_repository_identity()
  item=queue.claim_next(worker_id,agent_key,run_id)
  if item is None:return {"claimed":False,"status":"empty"}
+ # Direct lease is 15 minutes. Keep a conservative three-minute margin
+ # for preflight, durable receipts and the final checked commit.
+ partition_deadline=time.monotonic()+720
  try:
   _routed_checkpoint(item,worker_id)
   if preflight_target is not None and (item.repository,item.project_key)!=preflight_target:
@@ -294,6 +297,10 @@ def run_direct_once(worker_id:str,agent_key:str|None=None,run_id:str|None=None)-
   executor=(ModelExecutor(primary=MeteredPrimaryProvider(OpenAIResponsesProvider()))
             if selected_primary_provider()=="openai" else build_primary_model_executor())
   producer=ModelImplementationProducer(executor)
+  if selected_primary_provider()=="infodive_ibm_cloud":
+   from .private_partitioned_builder import select_partitioned_private_producer
+   producer=select_partitioned_private_producer(executor,producer,
+      checkpoint=checkpoint,deadline=partition_deadline)
   producer=_CheckpointedProducer(producer,checkpoint)
   github=_CheckpointedGitHub(preflight_github or GitHubRestAdapter(repository=item.repository),checkpoint)
   if getattr(item,"change_set_id",None):

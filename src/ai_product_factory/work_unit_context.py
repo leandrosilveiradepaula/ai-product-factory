@@ -96,6 +96,26 @@ def build_context_packet(*,source:dict,impact:dict|None,base_commit:str,branch:s
         "work_branch":branch,
         "write_scopes":scopes,
     }
+    new_files=source.get("verified_new_file_paths")
+    if new_files is not None:
+        if (not isinstance(new_files,list) or any(
+                not isinstance(p,str) or p not in scopes or p in (repository_snapshot or {})
+                for p in new_files)):
+            raise PermissionError("verified new-file scope receipt invalid")
+        repository["verified_new_file_paths"]=list(dict.fromkeys(new_files))
+    projections=source.get("verified_source_projections")
+    if projections is not None:
+        if not isinstance(projections,list) or len(projections)>12:
+            raise PermissionError("verified source projection receipt invalid")
+        for row in projections:
+            if (not isinstance(row,dict) or set(row)!={"path","source_blob","kind","projected_sha256"}
+                    or row["path"] not in scopes or row["path"] not in (repository_snapshot or {})
+                    or not re.fullmatch(r"[0-9a-f]{40}",row["source_blob"])
+                    or row["kind"] not in ("public_wildcard","isolated_auth_fixture")
+                    or hashlib.sha256(repository_snapshot[row["path"]].encode()).hexdigest()
+                       !=row["projected_sha256"]):
+                raise PermissionError("verified source projection receipt invalid")
+        repository["verified_source_projections"]=projections
     proof=source.get("repin_evidence")
     candidate_proof=source.get("ci_repair_evidence")
     is_existing_ci_repair=(source.get("project_kind")=="existing"
