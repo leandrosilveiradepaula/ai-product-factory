@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import os
 import re
 import json
 from dataclasses import dataclass
@@ -122,11 +124,13 @@ class GitHubRestAdapter:
         return data
 
     def assert_repository_identity(self) -> int:
-        """Read-only authenticated GET before Direct claims any work.
+        """Authenticate the exact repository before Direct claims any work.
 
-        A token for a different repository or an unverified response cannot
-        authorize paid work or a lease; the separate Control Plane capability
-        check still owns write authorization.
+        The Control Plane capability check still owns write authorization.
+        GitHub App installation credentials may report push=false even when
+        Contents write is granted. Only the cross-repository Actions route
+        may prove that case using the same scoped installation credential
+        and an existing immutable Git blob, without changing any ref.
         """
         row = self._call("GET", f"/repos/{self.repository}")
         if not isinstance(row, dict):
@@ -141,8 +145,58 @@ class GitHubRestAdapter:
             raise PermissionError("GitHub repository identity mismatch")
         permissions = row.get("permissions")
         if isinstance(permissions, dict) and permissions.get("push") is False:
-            raise PermissionError("GitHub credential lacks repository write access")
+            current = os.getenv("GITHUB_REPOSITORY", "").strip()
+            if (os.getenv("GITHUB_ACTIONS", "").strip().lower() != "true"
+                or not current or current.lower() == self.repository.lower()
+                or self.api_url != "https://api.github.com"):
+                raise PermissionError("GitHub credential lacks repository write access")
+            self._verify_scoped_installation_contents_write(repo_id, row.get("default_branch"))
         return repo_id
+
+    def _verify_scoped_installation_contents_write(self, repo_id: int, branch: object) -> None:
+        """Prove app scope and Contents write without touching branches/files.
+
+        GET installation/repositories is installation-token-specific. Never
+        use a token prefix, stale capability record, or repository push flag
+        alone as positive proof. POST the identical bytes of an already
+        present, SHA-verified README blob; a successful response must identify
+        that exact existing Git object. No new tree, commit or ref is created.
+        Missing evidence or any upstream refusal remains fail-closed.
+        """
+        try:
+            listing = self._call("GET", "/installation/repositories", query={"per_page": "2"})
+            repos = listing.get("repositories") if isinstance(listing, dict) else None
+            if (not isinstance(repos, list) or len(repos) != 1
+                or type(listing.get("total_count")) is not int
+                or listing["total_count"] != 1 or not isinstance(repos[0], dict)
+                or type(repos[0].get("id")) is not int or repos[0]["id"] != repo_id
+                or not isinstance(repos[0].get("full_name"), str)
+                or repos[0]["full_name"].lower() != self.repository.lower()):
+                raise PermissionError("GitHub installation repository scope unverified")
+            if not isinstance(branch, str):
+                raise PermissionError("GitHub installation default branch unavailable")
+            sha = self.get_branch_sha(branch)
+            if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise PermissionError("GitHub installation source SHA unverified")
+            readme = self._call("GET", f"/repos/{self.repository}/readme", query={"ref": sha})
+            if (not isinstance(readme, dict) or readme.get("type") != "file"
+                or readme.get("encoding") != "base64"
+                or type(readme.get("size")) is not int or not 0 <= readme["size"] <= 65536
+                or not isinstance(readme.get("content"), str) or len(readme["content"]) > 100000
+                or not isinstance(readme.get("sha"), str)
+                or not re.fullmatch(r"[0-9a-f]{40}", readme["sha"])):
+                raise PermissionError("GitHub installation existing blob unverified")
+            data = base64.b64decode(readme["content"].replace("\n", ""), validate=True)
+            expected = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+            if len(data) != readme["size"] or expected != readme["sha"]:
+                raise PermissionError("GitHub installation existing blob identity mismatch")
+            proof = self._call("POST", f"/repos/{self.repository}/git/blobs",
+                               payload={"content": base64.b64encode(data).decode("ascii"),
+                                        "encoding": "base64"})
+            if not isinstance(proof, dict) or proof.get("sha") != expected:
+                raise PermissionError("GitHub installation write proof mismatch")
+        except (GitHubRequestError, ValueError, TypeError, KeyError, OSError) as exc:
+            raise PermissionError("GitHub installation write capability could not be verified") from exc
 
     def create_issue(self, *, title: str, body: str) -> GitHubIssue:
         row = self._call("POST", f"/repos/{self.repository}/issues", payload={"title": title, "body": body})
