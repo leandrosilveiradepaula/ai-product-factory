@@ -20,6 +20,7 @@ from .ci_typecheck_repair_diagnostics import verified_typecheck_repair_diagnosti
 from .ci_repair_readonly_imports import resolve_verified_readonly_imports
 from .ci_native_vitest_alias_repair import verified_native_vitest_alias_patch
 from .verified_callsite_context import discover_verified_readonly_callers
+from .verified_source_projection import verified_editable_projection
 
 
 @dataclass(frozen=True)
@@ -607,6 +608,9 @@ class ChangeSetBuilderWorker:
         assignment["scope_keys"]=resolved_scopes
         enriched=dict(source)
         enriched["assignment"]=assignment
+        enriched["verified_new_file_paths"]=[
+            p for p in resolved_scopes if p in precise_scopes and p not in all_paths
+        ]
         if readonly_migration_context:
             enriched["verified_readonly_migration_context_paths"] = readonly_migration_context
         # A semantic call-site scope is an evidence requirement, not a grant
@@ -723,6 +727,9 @@ class ChangeSetBuilderWorker:
         ]
         snapshot: dict[str, str] = {}
         unsafe: set[str] = set()
+        # Receipts are minted only by reading the exact source here.
+        source.pop("verified_source_projections", None)
+        projections = []
         used_bytes = 0
         optional_left = len(ordered) - len(required)
         for path in ordered:
@@ -745,6 +752,17 @@ class ChangeSetBuilderWorker:
                 optional_left -= 1
                 continue
             clean = redact_repository_text(original)
+            if (clean != original and path in exact_scopes
+                    and path not in governance and path not in readonly
+                    and path not in callsite and path not in migration_context):
+                projection = verified_editable_projection(
+                    repository=str(source.get("repository") or ""), path=path, original=original)
+                if projection is not None:
+                    clean, receipt = projection
+                    projections.append(receipt)
+                    # Treat the reviewed semantically equivalent projection as
+                    # the editable base; any other redaction still blocks.
+                    original = clean
             encoded = clean.encode("utf-8")
             if clean != original:
                 unsafe.add(path)
@@ -793,6 +811,8 @@ class ChangeSetBuilderWorker:
                 raise RuntimeError("repository context accounting exceeded safe budget")
             snapshot[path] = value
             used_bytes += size
+        if projections:
+            source["verified_source_projections"] = projections
         return snapshot, frozenset(unsafe)
 
     def _repository_snapshot(self, *, source: dict, base_commit: str) -> dict[str, str]:
