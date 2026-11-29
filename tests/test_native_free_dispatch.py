@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from ai_product_factory.runtime_cli import (
-    _schedule_one_native_direct, require_selected_primary_capacity,
+    _schedule_one_native_direct, _select_assigned_route_run, require_selected_primary_capacity,
 )
 from ai_product_factory.primary_provider_selection import INFODIVE
 
@@ -43,6 +43,19 @@ class NativeFreeDispatchTests(unittest.TestCase):
             scheduler=Mock()
             scheduler.schedule_eligible_direct.return_value=value
             self.assertIsNone(_schedule_one_native_direct(scheduler,"development"))
+
+    def test_native_selection_skips_incompatible_earlier_assignment(self):
+        scheduler=Mock()
+        scheduler.work_matrix.return_value={"direct":[
+            {"run_id":"paid-run","agent_key":"hosted"},
+            {"run_id":"free-run","agent_key":"development"},
+        ]}
+        scheduler.require_route_tools.side_effect=[
+            assignment(agent="hosted",provider="openai"),assignment(),
+        ]
+        self.assertEqual(_select_assigned_route_run(scheduler,"direct",provider=INFODIVE),
+                         ("free-run","development"))
+        scheduler.schedule_eligible_direct.assert_not_called()
 
     def test_human_gate_does_not_get_assignment(self):
         scheduler=Mock()

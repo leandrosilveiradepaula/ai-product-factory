@@ -166,10 +166,12 @@ def run_product_once(worker_id:str)->dict:
  return {"claimed":result is not None,"status":result.status.value if result else None,"error":result.error if result else None}
 
 def _select_assigned_route_run(scheduler:SupabaseAgentScheduler,route:str,
-                                agent_key:str|None=None)->tuple[str,str]|None:
+                                agent_key:str|None=None,*,provider:str|None=None)->tuple[str,str]|None:
  # Pure read of already-assigned work; never reserve the next unscoped run.
  if route not in {"direct","codex"}:raise ValueError("invalid worker route")
+ if provider is not None and route!="direct":raise ValueError("provider filter is Direct-only")
  matrix=scheduler.work_matrix(12)
+ profiles={}
  items=matrix.get(route)
  if not isinstance(items,list):raise RuntimeError("invalid route work matrix")
  for row in items:
@@ -178,8 +180,13 @@ def _select_assigned_route_run(scheduler:SupabaseAgentScheduler,route:str,
   row_agent=row.get("agent_key")
   if not isinstance(row_run,str) or not row_run.strip() or not isinstance(row_agent,str) or not row_agent.strip():
    raise RuntimeError("assigned work item lacks durable run and agent")
-  if agent_key is None or row_agent==agent_key:
-   return row_run,row_agent
+  if agent_key is not None and row_agent!=agent_key:continue
+  if provider is not None:
+   if row_agent not in profiles:
+    profiles[row_agent]=scheduler.require_route_tools(row_agent,"direct")
+   try:require_agent_provider_policy(profiles[row_agent],provider)
+   except PermissionError:continue
+  return row_run,row_agent
  return None
 
 def _schedule_one_native_direct(scheduler,agent_key=None):
@@ -278,8 +285,13 @@ def run_direct_once(worker_id:str,agent_key:str|None=None,run_id:str|None=None)-
  except (RuntimeError,PermissionError) as exc:return {"claimed":False,"status":"blocked","error":str(exc)}
  scheduler=SupabaseAgentScheduler()
  if run_id is None:
-  selected=_select_assigned_route_run(scheduler,"direct",agent_key)
-  if selected is None and selected_primary_provider()=="infodive_ibm_cloud":
+  provider=selected_primary_provider()
+  # Native workers skip assignments owned by another provider instead of
+  # repeatedly selecting the first incompatible item in a mixed queue.
+  selected=(_select_assigned_route_run(scheduler,"direct",agent_key,provider=provider)
+            if provider=="infodive_ibm_cloud"
+            else _select_assigned_route_run(scheduler,"direct",agent_key))
+  if selected is None and provider=="infodive_ibm_cloud":
    # Native Direct has its own readiness and may dispatch real approved work
    # without a hosted Product/paid-budget preflight. Never schedule from an
    # explicitly targeted invocation and never bypass the existing CAS RPCs.

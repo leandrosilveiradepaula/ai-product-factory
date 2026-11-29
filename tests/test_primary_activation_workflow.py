@@ -39,7 +39,11 @@ class PrimaryActivationWorkflowTests(unittest.TestCase):
         for mode in ("def run_product_once(", "def run_direct_once("):
             body=source.split(mode,1)[1].split("\ndef ",1)[0]
             self.assertIn("require_primary_runtime_enabled()",body)
-            self.assertIn("require_paid_runtime_budget()",body)
+            self.assertIn("require_selected_primary_capacity()",body)
+        capacity=source.split("def require_selected_primary_capacity()",1)[1].split("\ndef ",1)[0]
+        self.assertIn('selected_primary_provider()=="infodive_ibm_cloud"',capacity)
+        self.assertIn("require_private_runtime_capacity()",capacity)
+        self.assertIn("else:\n  require_paid_runtime_budget()",capacity)
         policy=(ROOT/"src/ai_product_factory/primary_cost_config.py").read_text()
         self.assertIn("health.unknown_cost_events > 0",policy)
         self.assertIn("require_primary_cost_capacity",source)
