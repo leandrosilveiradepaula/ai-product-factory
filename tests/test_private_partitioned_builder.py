@@ -84,6 +84,45 @@ class PartitionTests(unittest.TestCase):
         self.assertIn("1200",provider.requests[1].objective)
         self.assertEqual(len(provider.requests),3)
 
+    def test_silent_json_cutoff_retries_smaller_without_reusing_partial_text(self):
+        producer,provider=self.make([
+            row(MIG,content="select 1;"),
+            ModelResult(ModelRole.PRIMARY,'{"path":"DO NOT COPY PARTIAL',
+                        usage={"output_tokens":4096},output_limit_reached=False,
+                        output_truncated=False),
+            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])],limit=3)
+        artifact=producer.produce(item())
+        self.assertIn("new test",artifact.files[TEST])
+        self.assertEqual(len(provider.requests),3)
+        retry=provider.requests[-1]
+        context=json.loads(retry.context)
+        self.assertEqual(context["partition"]["previous_response_discarded_reason"],"incomplete JSON")
+        self.assertIn("1200",retry.objective)
+        self.assertNotIn("DO NOT COPY PARTIAL",retry.context)
+        self.assertEqual(context["repository_snapshot"][MIG],"select 1;")
+    def test_malformed_retry_keeps_last_valid_continuation(self):
+        producer,provider=self.make([
+            row(MIG,"continue","begin;\\n",remaining="finish the transaction"),
+            ModelResult(ModelRole.PRIMARY,'{"path":'),
+            row(MIG,edits=[{"anchor":"begin;","replacement":"begin; commit;"}]),
+            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])],limit=4)
+        artifact=producer.produce(item())
+        self.assertEqual(artifact.files[MIG],"begin; commit;\\n")
+        retry=json.loads(provider.requests[2].context)
+        self.assertEqual(retry["partition"]["remaining_work_in_target"],"finish the transaction")
+        self.assertEqual(retry["repository_snapshot"][MIG],"begin;\\n")
+    def test_no_retry_for_duplicate_json_keys_or_budget_exhaustion(self):
+        for bad,limit in ((ModelResult(ModelRole.PRIMARY,'{"path":"one","path":"two"}'),6),
+                          (ModelResult(ModelRole.PRIMARY,'{"path":'),2)):
+            producer,provider=self.make([bad],limit=limit)
+            with self.assertRaises(ValueError):producer.produce(item())
+            self.assertEqual(len(provider.requests),1)
+    def test_malformed_json_retry_is_at_most_once(self):
+        bad=ModelResult(ModelRole.PRIMARY,'{"path":')
+        producer,provider=self.make([bad,bad],limit=6)
+        with self.assertRaisesRegex(ValueError,"not complete JSON"):producer.produce(item())
+        self.assertEqual(len(provider.requests),2)
+
     def test_no_partial_artifact_on_bad_second_target(self):
         for bad in (row("unapproved.sql",content="bad"),
                     row(TEST,edits=[{"anchor":"absent","replacement":"bad"}]),

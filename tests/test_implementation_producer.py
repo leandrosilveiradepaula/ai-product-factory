@@ -93,4 +93,79 @@ class BoundedAnchorTests(unittest.TestCase):
    with self.subTest(files=files,flags=flags),self.assertRaises((ValueError,PermissionError)):
     self.artifact(files,**flags)
 
+class ExactFileSlotTests(unittest.TestCase):
+ def setUp(self):
+  from dataclasses import replace
+  self.paths=("app/server.js","app/new.js","app/unchanged.js")
+  self.item=replace(item(),change_set_id="cs",write_scopes=self.paths,context_packet={
+   "repository":{"write_scopes":list(self.paths),"verified_new_file_paths":["app/new.js"]},
+   "repository_snapshot":{"app/server.js":"first\\nunique old\\nlast\\n","app/unchanged.js":"unchanged"}})
+ def produce(self,files,*,blocked="",raw=None,flags=None,work=None):
+  data={"plan_markdown":"plan","files":files,"commit_message":"fix: x",
+        "pr_title":"fix","pr_body":"details","blocked_reason":blocked,"decision_needed":None}
+  captured=[]
+  class P:
+   def execute(self,request):
+    captured.append(request)
+    return ModelResult(ModelRole.PRIMARY,raw if raw is not None else json.dumps(data),**(flags or {}))
+  result=ModelImplementationProducer(ModelExecutor(primary=P())).produce(work or self.item)
+  return result,captured[0]
+ def valid(self):
+  return {"app/server.js":{"content":"","edits":[{"anchor":"first","replacement":"start"},
+          {"anchor":"unique old","replacement":"new"}]},
+          "app/new.js":{"content":"new file","edits":[]},"app/unchanged.js":None}
+ def test_exact_slots_schema_and_multi_edit_materialization(self):
+  result,request=self.produce(self.valid())
+  schema=request.output_schema["properties"]["files"]
+  self.assertEqual(schema["type"],"object")
+  self.assertEqual(schema["required"],list(self.paths))
+  self.assertEqual(set(schema["properties"]),set(self.paths))
+  self.assertFalse(schema["additionalProperties"])
+  for shape in schema["properties"].values():
+   self.assertEqual(shape["type"],["object","null"])
+   self.assertEqual(shape["required"],["content","edits"])
+   self.assertFalse(shape["additionalProperties"])
+  self.assertIn("single edits array",request.objective)
+  self.assertEqual(result.files,{"app/server.js":"start\\nnew\\nlast\\n","app/new.js":"new file"})
+ def test_all_null_only_valid_for_explicit_blocker(self):
+  empty=dict.fromkeys(self.paths)
+  result,_=self.produce(empty,blocked="governance prohibits task")
+  self.assertEqual(result.files,{})
+  self.assertEqual(result.blocked_reason,"governance prohibits task")
+  with self.assertRaises(ValueError):self.produce(empty)
+  with self.assertRaises(ValueError):self.produce(self.valid(),blocked="conflict")
+ def test_missing_extra_alias_legacy_array_and_malformed_slots_rejected(self):
+  files=self.valid()
+  invalid=[{k:v for k,v in files.items() if k!="app/new.js"},
+           {**files,"app/outside.js":None},
+           {**files,"./app/server.js":files["app/server.js"]},
+           [{"path":"app/server.js","content":"one","edits":[]},
+            {"path":"app/server.js","content":"two","edits":[]}],
+           {**files,"app/server.js":{"path":"app/server.js","content":"x","edits":[]}},
+           {**files,"app/server.js":{"content":"x"}},
+           {**files,"app/server.js":{"content":"x","edits":None}}]
+  for value in invalid:
+   with self.subTest(value=value),self.assertRaises(ValueError):self.produce(value)
+ def test_duplicate_json_key_never_last_wins(self):
+  raw=json.dumps({"plan_markdown":"plan","files":self.valid(),"commit_message":"fix",
+    "pr_title":"fix","pr_body":"details","blocked_reason":"","decision_needed":None})
+  raw=raw.replace('"files": {','"files": {"app/server.js": null,',1)
+  with self.assertRaisesRegex(ValueError,"duplicate key"):self.produce(None,raw=raw)
+ def test_anchor_conflict_and_truncation_still_fail_closed(self):
+  files=self.valid()
+  files["app/server.js"]["edits"].append({"anchor":"old","replacement":"conflict"})
+  with self.assertRaisesRegex(ValueError,"overlap"):self.produce(files)
+  with self.assertRaisesRegex(ValueError,"provider limit"):self.produce(self.valid(),flags={"output_truncated":True})
+ def test_unverified_or_broad_scope_preserves_array_contract(self):
+  from dataclasses import replace
+  for scopes,new_paths,frozen in ((["app/server.js","app/new.js"],[],("app/server.js","app/new.js")),
+    (["app"],[],("app",)),(["app/server.js"],[],("app/other.js",))):
+   packet={"repository":{"write_scopes":scopes,"verified_new_file_paths":new_paths},
+           "repository_snapshot":{"app/server.js":"original"}}
+   work=replace(self.item,context_packet=packet,write_scopes=frozen)
+   result,request=self.produce([{"path":"app/server.js","content":"updated","edits":[]}],work=work)
+   self.assertEqual(request.output_schema["properties"]["files"]["type"],"array")
+   self.assertEqual(result.files,{"app/server.js":"updated"})
+
+
 if __name__=="__main__":unittest.main()

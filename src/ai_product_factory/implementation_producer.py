@@ -5,12 +5,40 @@ from .execution_worker import DirectExecutionItem,ImplementationArtifact
 from .model_executor import ModelExecutor,ModelRequest
 from .models import ExecutionRoute
 
+def _exact_file_slots(item:DirectExecutionItem,packet:dict)->tuple[str,...]:
+ """Enumerate only literal targets proven by the frozen work-unit packet.
+
+ A directory scope or an incomplete source inventory keeps the existing
+ array contract; it must never be mistaken for a single authorized file.
+ """
+ repo=packet.get("repository");snapshot=packet.get("repository_snapshot")
+ if not isinstance(repo,dict) or not isinstance(snapshot,dict):return ()
+ scopes=repo.get("write_scopes");new_paths=repo.get("verified_new_file_paths",[])
+ if not isinstance(scopes,list) or not 1<=len(scopes)<=32 or not isinstance(new_paths,list):return ()
+ frozen=getattr(item,"write_scopes",None)
+ if not isinstance(frozen,(tuple,list)) or tuple(scopes)!=tuple(frozen):return ()
+ if any(not isinstance(path,str) or not path or len(path)>450
+        or path!=path.strip() or any(c in path for c in ("\\","*","?"))
+        or any(ord(c)<32 or ord(c)==127 for c in path)
+        or any(part in ("",".","..") for part in path.split("/"))
+        for path in scopes):return ()
+ if len(set(scopes))!=len(scopes):return ()
+ for path in scopes:
+  if path in snapshot:
+   value=snapshot[path]
+   if (not isinstance(value,str) or path in new_paths
+       or any(marker in value for marker in ("[CONTEXT_EXCERPT","[REDACTED_SECRET]","[REDACTED_SUPABASE_SECRET_PREFIX]"))):
+    return ()
+  elif path not in new_paths:return ()
+ return tuple(scopes)
+
+
 class ModelImplementationProducer:
  """Produces a bounded structured patch through the primary model route only."""
  def __init__(self,executor:ModelExecutor)->None:self.executor=executor
  def produce(self,item:DirectExecutionItem)->ImplementationArtifact:
   objective=("Implement the task as a minimal repository patch. Return JSON only with "
-             "plan_markdown, files (array of objects with path and full content), commit_message, "
+             "plan_markdown, files (in the supplied schema), commit_message, "
              "pr_title, pr_body, blocked_reason. AGENTS.md remains authoritative ONLY when its complete exact-SHA contents are supplied in repository_snapshot. For a greenfield (repository.project_kind=greenfield), AGENTS.md may legitimately be absent; do not invent its content or block solely on its absence. Use provided README, explicit approved write scopes, constraints and human decisions. For existing/platform projects, missing mandatory governance is never permission to proceed. Reconcile task-specific "
              "repository governance with durable human_decisions from the context packet: a newer explicit "
              "human decision may authorize or clarify the current task when an older CURRENT_TASK is stale, "
@@ -29,12 +57,22 @@ class ModelImplementationProducer:
              "governance_path, governance_quote. Otherwise decision_needed=null. " 
              "A proposed decision does not authorize code or change scopes. "
              "If the applicable context still does not authorize the task, return "
-             "files=[] and a concise blocked_reason; otherwise blocked_reason must be empty and files non-empty.")
+             "no changed files and a concise blocked_reason; otherwise blocked_reason must be empty and at least one file must change.")
   packet=getattr(item,"context_packet",None)
   if getattr(item,"change_set_id",None) and not isinstance(packet,dict):
    raise RuntimeError("Change Set implementation requires a durable context packet")
   context=packet if isinstance(packet,dict) else {"project_key":item.project_key,"repository":item.repository,"title":item.title,"description":item.description,"impact":getattr(item,"impact_context",None)}
   bounded=isinstance(packet,dict) and bool(getattr(item,"change_set_id",None))
+  slots=_exact_file_slots(item,packet) if bounded else ()
+  if slots:
+   objective += (" The files object has one required key for EVERY exact authorized file path. "
+                 "For an unchanged file return null. For a changed file return one object "
+                 "with content and edits. Put ALL nonoverlapping edits for that file in its "
+                 "single edits array. Do not repeat a key, add a path property, omit a key, "
+                 "or add an unauthorized key. For a blocked task set every slot to null.")
+  else:
+   objective += (" Return files as an array of objects with path and content, "
+                 "at most ONE entry per exact file path. For a blocked task return files=[].")
   if bounded:
    objective += (" For Change Set files already present in repository_snapshot, prefer compact "
                  "exact-anchor edits rather than repeating entire files. Each anchor must be a "
@@ -82,6 +120,17 @@ class ModelImplementationProducer:
     "type":"object","properties":{"anchor":{"type":"string"},"replacement":{"type":"string"}},
     "required":["anchor","replacement"],"additionalProperties":False}}
    shape["required"].append("edits")
+   if slots:
+    # JSON Schema's array items cannot enforce uniqueness by a nested path
+    # field. One required nullable slot per pinned file makes uniqueness a
+    # structural property, rather than a hope that the model deduplicates.
+    slot_shape={"type":["object","null"],
+                "properties":{"content":shape["properties"]["content"],
+                              "edits":shape["properties"]["edits"]},
+                "required":["content","edits"],"additionalProperties":False}
+    schema["properties"]["files"]={"type":"object",
+                                  "properties":{path:slot_shape for path in slots},
+                                  "required":list(slots),"additionalProperties":False}
   request=ModelRequest(task_id=item.task_id,objective=objective,context=json.dumps(context,ensure_ascii=False),run_id=item.run_id,constraints=("Do not include secrets or .env files.","Do not use absolute paths or .. paths.",("Use exact nonoverlapping anchor edits on complete existing sources, full content for new files." if bounded else "Return complete file contents, not diffs."),"Write only inside repository.write_scopes from the context packet.","Keep the change narrowly scoped to the task.","Honor AGENTS.md when actually supplied at the exact SHA. Do not hallucinate absent governance or treat missing AGENTS.md alone as a blocker in greenfield; keep explicit scopes, approved constraints and safety gates authoritative.","Do not invent authorization that repository governance or durable human decisions do not grant."),output_schema=schema)
   result=self.executor.execute(ExecutionRoute.DIRECT,request)
   if result.output_truncated or result.output_limit_reached:
@@ -101,7 +150,18 @@ class ModelImplementationProducer:
   except json.JSONDecodeError as exc:raise ValueError("implementation producer returned invalid JSON") from exc
   if not isinstance(data,dict):raise ValueError("implementation output must be a JSON object")
   raw_files=data.get("files")
-  if not isinstance(raw_files,list):raise ValueError("implementation output files must be an array")
+  if slots:
+   if not isinstance(raw_files,dict) or set(raw_files)!=set(slots):
+    raise ValueError("implementation output must contain exactly the authorized file slots")
+   entries=[]
+   for path in slots:
+    value=raw_files[path]
+    if value is None:continue
+    if not isinstance(value,dict) or set(value)!={"content","edits"}:
+     raise ValueError("invalid implementation file slot")
+    entries.append({"path":path,**value})
+   raw_files=entries
+  elif not isinstance(raw_files,list):raise ValueError("implementation output files must be an array")
   blocked_reason=str(data.get("blocked_reason") or "").strip()
   if not raw_files and not blocked_reason:raise ValueError("implementation output requires non-empty files or blocked_reason")
   if raw_files and blocked_reason:raise ValueError("implementation output cannot contain files and blocked_reason together")
