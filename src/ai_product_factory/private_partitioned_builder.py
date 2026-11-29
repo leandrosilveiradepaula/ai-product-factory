@@ -27,6 +27,10 @@ def _safe_literal(path: str) -> bool:
             and "." in path.rsplit("/", 1)[-1])
 
 
+class IncompletePartitionJSON(ValueError):
+    """Malformed syntax only; never treat duplicate keys or unsafe edits as repairable."""
+
+
 def _decode(raw: str) -> dict:
     def unique(pairs):
         out = {}
@@ -43,7 +47,7 @@ def _decode(raw: str) -> dict:
     try:
         out = json.loads(value, object_pairs_hook=unique, parse_constant=nonfinite)
     except json.JSONDecodeError as exc:
-        raise ValueError("partition output is not complete JSON") from exc
+        raise IncompletePartitionJSON("partition output is not complete JSON") from exc
     if not isinstance(out, dict):
         raise ValueError("partition output is not an object")
     return out
@@ -163,7 +167,8 @@ class PartitionedPrivateProducer:
         # At most one extra fragment retry per file after an output-cap failure.
         for i, path in enumerate(ordered):
             remaining = ""
-            retried_cap = False
+            retried_format = False
+            discarded_reason = ""
             while True:
                 remaining_files = len(ordered) - i - 1
                 available = limit - used()
@@ -185,13 +190,14 @@ class PartitionedPrivateProducer:
                     "prior_summaries": notes,
                     "remaining_work_in_target": remaining,
                     "continuation_available": may_continue,
+                    "previous_response_discarded_reason": discarded_reason,
                 }
                 encoded = json.dumps(context, ensure_ascii=False)
                 if len(encoded.encode("utf-8")) > 200_000:
                     raise ValueError("partition input exceeds safe context budget")
                 # A compact target response, not a full work-unit response.
                 target_tokens = min(2200, max(300, self.max_tokens // 2))
-                if retried_cap:
+                if retried_format:
                     target_tokens = min(target_tokens, 1200)
                 objective = (
                     "Implement ONLY the exact target file in partition.target as part of the approved work unit. "
@@ -210,6 +216,9 @@ class PartitionedPrivateProducer:
                     "decision_needed only for an exact quoted material governance restriction. "
                     "No other file, test weakening, credentials, access expansion, remote migration, "
                     "deployment or production merge. Prefer short synthetic test tokens. "
+                    "If previous_response_discarded_reason is present, do not reconstruct the rejected "
+                    "response; make a smaller coherent exact-anchor edit from the pinned/staged source. "
+                    "Finish the entire JSON object before the output limit. "
                     f"Target no more than {target_tokens} output tokens."
                 )
                 result = self.executor.execute(ExecutionRoute.DIRECT, ModelRequest(
@@ -220,16 +229,26 @@ class PartitionedPrivateProducer:
                                  "Keep native tests and independent delivery gates intact.")))
                 self.checkpoint()
                 if result.output_limit_reached or result.output_truncated:
-                    if retried_cap or not may_continue:
+                    if retried_format or not may_continue:
                         raise ValueError("partition output reached provider limit; no partial artifact accepted")
-                    retried_cap = True
-                    # Discard entire capped response. The next request is
-                    # specifically a smaller coherent fragment, not a replay.
-                    remaining = ("Previous response hit the output cap and was discarded. "
-                                 "Emit only the first smaller coherent edit/fragment; use continue "
-                                 "if necessary and available.")
+                    retried_format = True
+                    discarded_reason = "provider output cap"
+                    # Discard the entire response, retain the last VALID staged
+                    # state and remaining-work instruction, and spend at most
+                    # one extra call on this target under the existing budget.
                     continue
-                row = _decode(result.output)
+                try:
+                    row = _decode(result.output)
+                except IncompletePartitionJSON:
+                    # Some private backends return syntactically incomplete
+                    # JSON with finish_reason=stop below the requested limit.
+                    # This is an output-format failure, not permission to
+                    # salvage partial content or relax semantic validation.
+                    if retried_format or not may_continue:
+                        raise
+                    retried_format = True
+                    discarded_reason = "incomplete JSON"
+                    continue
                 if set(row) != set(_schema(path)["required"]) or row["path"] != path:
                     raise PermissionError("partition response exceeds exact target contract")
                 for key in ("status", "summary", "remaining", "blocked_reason"):
