@@ -13,7 +13,8 @@ import re
 import time
 
 from .execution_worker import ImplementationArtifact
-from .model_executor import ModelRequest, ModelRole
+from .model_executor import ModelExecutor, ModelBudget, ModelRequest, ModelRole
+from .pinned_line_edits import PinnedLineSource, change_schema, materialize_change, RANGE_INSTRUCTIONS
 from .models import ExecutionRoute
 from .private_chat_provider import SqlInfodiveProvider
 from .private_model_metering import MeteredPrivateProvider
@@ -53,15 +54,11 @@ def _decode(raw: str) -> dict:
     return out
 
 
-def _schema(path: str) -> dict:
+def _schema(path: str, *, existing: bool) -> dict:
     fields = {
         "path": {"type": "string", "enum": [path]},
         "status": {"type": "string", "enum": ["complete", "continue", "unchanged", "blocked"]},
-        "content": {"type": "string"},
-        "edits": {"type": "array", "items": {
-            "type": "object", "properties": {
-                "anchor": {"type": "string"}, "replacement": {"type": "string"}},
-            "required": ["anchor", "replacement"], "additionalProperties": False}},
+        "change": change_schema(existing=existing),
         "summary": {"type": "string"},
         "remaining": {"type": "string"},
         "blocked_reason": {"type": "string"},
@@ -75,38 +72,6 @@ def _schema(path: str) -> dict:
     }
     return {"type": "object", "properties": fields, "required": list(fields),
             "additionalProperties": False}
-
-
-def _apply(row: dict, prior: str | None) -> str:
-    content, edits = row["content"], row["edits"]
-    if not isinstance(content, str) or not isinstance(edits, list) or len(edits) > 64:
-        raise ValueError("invalid partition edit format")
-    if edits:
-        if content or not isinstance(prior, str):
-            raise ValueError("anchor edits require an existing complete source")
-        spans = []
-        for edit in edits:
-            if not isinstance(edit, dict) or set(edit) != {"anchor", "replacement"}:
-                raise ValueError("invalid partition anchor")
-            anchor, replacement = edit["anchor"], edit["replacement"]
-            if (not isinstance(anchor, str) or not anchor or not isinstance(replacement, str)
-                    or anchor == replacement or prior.count(anchor) != 1):
-                raise ValueError("partition anchor missing, ambiguous or unchanged")
-            start = prior.index(anchor)
-            spans.append((start, start + len(anchor), replacement))
-        spans.sort()
-        if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
-            raise ValueError("partition anchors overlap")
-        content = prior
-        for start, end, replacement in reversed(spans):
-            content = content[:start] + replacement + content[end:]
-    if not content.strip() or content == prior:
-        raise ValueError("partition output file is empty or unchanged")
-    if len(content.encode("utf-8")) > 100_000:
-        raise ValueError("partition output exceeds per-file size budget")
-    if redact_repository_text(content) != content:
-        raise PermissionError("partition output contains a credential-like value")
-    return content
 
 
 class PartitionedPrivateProducer:
@@ -183,6 +148,10 @@ class PartitionedPrivateProducer:
                 context["original_context_sha256"] = original_hash
                 context["repository"]["write_scopes"] = [path]
                 context["repository_snapshot"] = {**original, **staged}
+                prior = staged.get(path, original.get(path))
+                existing = prior is not None
+                if existing:
+                    context["source_lines"] = {path: PinnedLineSource(path, prior).view()}
                 context["partition"] = {
                     "target": path, "ordered_targets": ordered,
                     "completed_targets": ordered[:i],
@@ -195,35 +164,39 @@ class PartitionedPrivateProducer:
                 encoded = json.dumps(context, ensure_ascii=False)
                 if len(encoded.encode("utf-8")) > 200_000:
                     raise ValueError("partition input exceeds safe context budget")
-                # A compact target response, not a full work-unit response.
-                target_tokens = min(2200, max(300, self.max_tokens // 2))
-                if retried_format:
-                    target_tokens = min(target_tokens, 1200)
+                # The private server has returned a silent 4096-token cut-off
+                # even with an 8192-token configured ceiling. Enforce a lower
+                # request cap at the transport as well as asking for fragments.
+                request_cap = min(self.max_tokens, 2800 if retried_format else 3800)
+                target_tokens = min(1200 if retried_format else 1900, max(1, request_cap // 2))
+                schema = _schema(path, existing=existing)
                 objective = (
                     "Implement ONLY the exact target file in partition.target as part of the approved work unit. "
                     "Keep all acceptance criteria, immutable journey request, repository governance, "
                     "approved human decisions and security constraints authoritative. Earlier staged files "
                     "are uncommitted proposals to coordinate interfaces, NOT evidence of tests or release. "
                     "Return exactly the requested JSON object, no prose. Keep summary short. "
-                    "For existing files use unique verbatim nonoverlapping anchors and empty content; "
-                    "for a new file return complete initial content. "
+                    "The change field has only one allowed form. Existing files use only edits; "
+                    "new files use only complete initial content. Never combine forms. "
+                    + (RANGE_INSTRUCTIONS + " " if existing else "") +
                     "If more code is needed and continuation_available is true, return status=continue "
                     "with a coherent staged edit and concise remaining instructions; do not emit a cut-off "
                     "JSON object. The next request sees the staged version. "
                     "Use status=complete only when the target is finished, status=unchanged only for "
-                    "an existing file needing no edits, with a specific reason in summary. "
-                    "For real governance blockers use status=blocked, empty content/edits, blocked_reason; "
+                    "an existing file needing no edits, with change=null and a specific reason in summary. "
+                    "For real governance blockers use status=blocked, change=null, blocked_reason; "
                     "decision_needed only for an exact quoted material governance restriction. "
                     "No other file, test weakening, credentials, access expansion, remote migration, "
                     "deployment or production merge. Prefer short synthetic test tokens. "
                     "If previous_response_discarded_reason is present, do not reconstruct the rejected "
-                    "response; make a smaller coherent exact-anchor edit from the pinned/staged source. "
+                    "response; make a smaller coherent line range edit from the pinned/staged source. "
                     "Finish the entire JSON object before the output limit. "
                     f"Target no more than {target_tokens} output tokens."
                 )
                 result = self.executor.execute(ExecutionRoute.DIRECT, ModelRequest(
                     task_id=item.task_id, run_id=item.run_id, objective=objective,
-                    context=encoded, files=(path,), output_schema=_schema(path),
+                    context=encoded, files=(path,), output_schema=schema,
+                    max_output_tokens=request_cap,
                     constraints=("Only this exact file may change.",
                                  "Do not include secrets or alter authorized security boundaries.",
                                  "Keep native tests and independent delivery gates intact.")))
@@ -249,7 +222,7 @@ class PartitionedPrivateProducer:
                     retried_format = True
                     discarded_reason = "incomplete JSON"
                     continue
-                if set(row) != set(_schema(path)["required"]) or row["path"] != path:
+                if set(row) != set(schema["required"]) or row["path"] != path:
                     raise PermissionError("partition response exceeds exact target contract")
                 for key in ("status", "summary", "remaining", "blocked_reason"):
                     if not isinstance(row[key], str) or redact_repository_text(row[key]) != row[key]:
@@ -258,7 +231,7 @@ class PartitionedPrivateProducer:
                     raise ValueError("partition summary or continuation is invalid")
                 status = row["status"]
                 if status == "blocked":
-                    if row["content"] != "" or row["edits"] != [] or not row["blocked_reason"].strip() or row["remaining"]:
+                    if row["change"] is not None or not row["blocked_reason"].strip() or row["remaining"]:
                         raise ValueError("invalid partition blocker")
                     decision = row["decision_needed"]
                     if decision is not None and (not isinstance(decision, dict)
@@ -270,7 +243,7 @@ class PartitionedPrivateProducer:
                 if row["blocked_reason"] or row["decision_needed"] is not None:
                     raise ValueError("partition output mixes edits and blocker")
                 if status == "unchanged":
-                    if path not in original or path in staged or row["content"] != "" or row["edits"] != [] or row["remaining"]:
+                    if path not in original or path in staged or row["change"] is not None or row["remaining"]:
                         raise ValueError("unchanged is not valid for new or incomplete targets")
                     notes.append(path + ": unchanged — " + row["summary"])
                     break
@@ -281,7 +254,7 @@ class PartitionedPrivateProducer:
                         raise ValueError("partition continuation exceeds existing call budget")
                 elif row["remaining"]:
                     raise ValueError("completed partition contains unfinished work")
-                staged[path] = _apply(row, staged.get(path, original.get(path)))
+                staged[path] = materialize_change(path, prior, row["change"])
                 if sum(len(v.encode("utf-8")) for v in staged.values()) > 200_000:
                     raise ValueError("partition artifact exceeds total byte budget")
                 if status == "continue":
@@ -305,7 +278,16 @@ def select_partitioned_private_producer(executor, fallback, *, checkpoint, deadl
             or provider.pricing.input_rate != Decimal(0)
             or provider.pricing.output_rate != Decimal(0)):
         return fallback
+    # Fresh default-budget, verified zero-price Direct partition workers may
+    # use up to twelve calls to finish real multi-file waves. Explicit custom
+    # budgets, previously used executors, paid providers and legacy fallback
+    # retain their existing budget. The lease deadline and live ledger gate
+    # still constrain every individual call.
+    partition_executor = executor
+    if executor.budget == ModelBudget() and not executor.has_started:
+        partition_executor = ModelExecutor(primary=provider,
+            budget=ModelBudget(max_primary_calls_per_task=12, max_codex_calls_per_task=0))
     return PartitionedPrivateProducer(
-        executor, fallback, checkpoint=checkpoint, deadline=deadline,
+        partition_executor, fallback, checkpoint=checkpoint, deadline=deadline,
         timeout_seconds=provider.underlying.config.timeout_seconds,
         max_tokens=provider.underlying.config.max_tokens)

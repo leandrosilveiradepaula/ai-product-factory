@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 from .work_unit_context import enforce_write_scopes
+from .pinned_line_edits import PinnedLineSource, change_schema, materialize_change, RANGE_INSTRUCTIONS
 from .execution_worker import DirectExecutionItem,ImplementationArtifact
 from .model_executor import ModelExecutor,ModelRequest
 from .models import ExecutionRoute
@@ -65,15 +66,21 @@ class ModelImplementationProducer:
   bounded=isinstance(packet,dict) and bool(getattr(item,"change_set_id",None))
   slots=_exact_file_slots(item,packet) if bounded else ()
   if slots:
+   snapshot=packet["repository_snapshot"]
+   context={**packet,"source_lines":{path:PinnedLineSource(path,snapshot[path]).view()
+                                   for path in slots if path in snapshot}}
    objective += (" The files object has one required key for EVERY exact authorized file path. "
-                 "For an unchanged file return null. For a changed file return one object "
-                 "with content and edits. Put ALL nonoverlapping edits for that file in its "
-                 "single edits array. Do not repeat a key, add a path property, omit a key, "
-                 "or add an unauthorized key. For a blocked task set every slot to null.")
+                 "For an unchanged file return null. For an existing file return only an edits object; "
+                 "for a verified new file return only a content object with complete initial content. "
+                 "These are different schema types, never combine them. "
+                 "Do not repeat a key, add a path property, omit a key, or add an unauthorized key. "
+                 "For a blocked task set every slot to null. " + RANGE_INSTRUCTIONS)
+   if len(json.dumps(context,ensure_ascii=False).encode("utf-8"))>200_000:
+    raise ValueError("exact line source context exceeds safe implementation budget")
   else:
    objective += (" Return files as an array of objects with path and content, "
                  "at most ONE entry per exact file path. For a blocked task return files=[].")
-  if bounded:
+  if bounded and not slots:
    objective += (" For Change Set files already present in repository_snapshot, prefer compact "
                  "exact-anchor edits rather than repeating entire files. Each anchor must be a "
                  "nonempty verbatim substring occurring exactly once in the original file; "
@@ -124,14 +131,11 @@ class ModelImplementationProducer:
     # JSON Schema's array items cannot enforce uniqueness by a nested path
     # field. One required nullable slot per pinned file makes uniqueness a
     # structural property, rather than a hope that the model deduplicates.
-    slot_shape={"type":["object","null"],
-                "properties":{"content":shape["properties"]["content"],
-                              "edits":shape["properties"]["edits"]},
-                "required":["content","edits"],"additionalProperties":False}
     schema["properties"]["files"]={"type":"object",
-                                  "properties":{path:slot_shape for path in slots},
+                                  "properties":{path:change_schema(existing=path in snapshot)
+                                                for path in slots},
                                   "required":list(slots),"additionalProperties":False}
-  request=ModelRequest(task_id=item.task_id,objective=objective,context=json.dumps(context,ensure_ascii=False),run_id=item.run_id,constraints=("Do not include secrets or .env files.","Do not use absolute paths or .. paths.",("Use exact nonoverlapping anchor edits on complete existing sources, full content for new files." if bounded else "Return complete file contents, not diffs."),"Write only inside repository.write_scopes from the context packet.","Keep the change narrowly scoped to the task.","Honor AGENTS.md when actually supplied at the exact SHA. Do not hallucinate absent governance or treat missing AGENTS.md alone as a blocker in greenfield; keep explicit scopes, approved constraints and safety gates authoritative.","Do not invent authorization that repository governance or durable human decisions do not grant."),output_schema=schema)
+  request=ModelRequest(task_id=item.task_id,objective=objective,context=json.dumps(context,ensure_ascii=False),run_id=item.run_id,constraints=("Do not include secrets or .env files.","Do not use absolute paths or .. paths.",("Use only the pinned line boundaries on existing exact slots and full content on verified new slots." if slots else ("Use exact nonoverlapping anchor edits on complete existing sources, full content for new files." if bounded else "Return complete file contents, not diffs.")),"Write only inside repository.write_scopes from the context packet.","Keep the change narrowly scoped to the task.","Honor AGENTS.md when actually supplied at the exact SHA. Do not hallucinate absent governance or treat missing AGENTS.md alone as a blocker in greenfield; keep explicit scopes, approved constraints and safety gates authoritative.","Do not invent authorization that repository governance or durable human decisions do not grant."),output_schema=schema)
   result=self.executor.execute(ExecutionRoute.DIRECT,request)
   if result.output_truncated or result.output_limit_reached:
    raise ValueError("implementation output reached provider limit; no partial artifact accepted")
@@ -157,9 +161,8 @@ class ModelImplementationProducer:
    for path in slots:
     value=raw_files[path]
     if value is None:continue
-    if not isinstance(value,dict) or set(value)!={"content","edits"}:
-     raise ValueError("invalid implementation file slot")
-    entries.append({"path":path,**value})
+    content=materialize_change(path,snapshot.get(path),value)
+    entries.append({"path":path,"content":content,"edits":[]})
    raw_files=entries
   elif not isinstance(raw_files,list):raise ValueError("implementation output files must be an array")
   blocked_reason=str(data.get("blocked_reason") or "").strip()

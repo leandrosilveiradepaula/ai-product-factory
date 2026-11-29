@@ -22,6 +22,12 @@ class ModelRequest:
     files: tuple[str, ...] = ()
     constraints: tuple[str, ...] = ()
     output_schema: dict | None = None
+    max_output_tokens: int | None = None
+
+    def __post_init__(self):
+        limit = self.max_output_tokens
+        if limit is not None and (type(limit) is not int or limit < 1):
+            raise ValueError("model request output limit must be a positive integer")
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,10 @@ class ModelExecutor:
         if result.role != ModelRole.PRIMARY:
             raise ValueError("primary provider returned wrong role")
         return result
+
+    @property
+    def has_started(self) -> bool:
+        return bool(self._calls)
 
     def calls_used(self, task_id: str, role: ModelRole) -> int:
         return self._calls.get((task_id, role), 0)

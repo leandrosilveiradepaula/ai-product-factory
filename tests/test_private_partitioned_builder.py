@@ -6,15 +6,26 @@ from unittest.mock import patch
 from ai_product_factory.execution_worker import DirectExecutionItem
 from ai_product_factory.model_executor import ModelExecutor, ModelBudget, ModelResult, ModelRole
 from ai_product_factory.private_partitioned_builder import PartitionedPrivateProducer, select_partitioned_private_producer
+from ai_product_factory.pinned_line_edits import PinnedLineSource
 from ai_product_factory.verified_source_projection import verified_editable_projection, git_blob, _REPOSITORY
 from ai_product_factory.work_unit_context import redact_repository_text, build_context_packet
 from ai_product_factory.change_set_worker import ChangeSetBuilderWorker
 
 
-def row(path,status="complete",content="",edits=None,remaining="",**extra):
-    return {"path":path,"status":status,"content":content,"edits":edits or [],
+def row(path,status="complete",content=None,edits=None,remaining="",**extra):
+    change = {"content":content} if content is not None else ({"edits":edits} if edits is not None else None)
+    return {"path":path,"status":status,"change":change,
             "summary":"specific target change","remaining":remaining,
             "blocked_reason":"","decision_needed":None,**extra}
+
+
+def line_edit(path, prior, start, end, replacement):
+    source=PinnedLineSource(path,prior)
+    return {"start":source.boundary(start),"end":source.boundary(end),"replacement":replacement}
+
+
+def test_edit():
+    return line_edit(TEST,"begin;\nold test\nrollback;\n",1,2,"new test\n")
 
 
 class Provider:
@@ -60,12 +71,15 @@ class PartitionTests(unittest.TestCase):
     def test_atomic_continuation_and_cross_file_context(self):
         producer,provider=self.make([
             row(MIG,"continue","begin;\n-- migration\n",remaining="finish transaction"),
-            row(MIG,edits=[{"anchor":"-- migration\n","replacement":"-- migration\ncommit;\n"}]),
-            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])])
+            row(MIG,edits=[line_edit(MIG,"begin;\n-- migration\n",1,2,"-- migration\ncommit;\n")]),
+            row(TEST,edits=[test_edit()])])
         artifact=producer.produce(item())
         self.assertEqual(artifact.files[MIG],"begin;\n-- migration\ncommit;\n")
         self.assertIn("new test",artifact.files[TEST])
         self.assertEqual(len(provider.requests),3)
+        self.assertEqual(provider.requests[0].output_schema["properties"]["change"]["required"],["content"])
+        self.assertEqual(provider.requests[1].output_schema["properties"]["change"]["required"],["edits"])
+        self.assertEqual(provider.requests[2].output_schema["properties"]["change"]["required"],["edits"])
         for request,path in zip(provider.requests,(MIG,MIG,TEST)):
             c=json.loads(request.context)
             self.assertEqual(c["repository"]["write_scopes"],[path])
@@ -78,10 +92,12 @@ class PartitionTests(unittest.TestCase):
         producer,provider=self.make([
             ModelResult(ModelRole.PRIMARY,"partial secretless JSON",output_limit_reached=True),
             row(MIG,content="begin;\ncommit;\n"),
-            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])])
+            row(TEST,edits=[test_edit()])])
         artifact=producer.produce(item())
         self.assertNotIn("partial",artifact.files[MIG])
         self.assertIn("1200",provider.requests[1].objective)
+        self.assertEqual(provider.requests[0].max_output_tokens,3800)
+        self.assertEqual(provider.requests[1].max_output_tokens,2800)
         self.assertEqual(len(provider.requests),3)
 
     def test_silent_json_cutoff_retries_smaller_without_reusing_partial_text(self):
@@ -90,7 +106,7 @@ class PartitionTests(unittest.TestCase):
             ModelResult(ModelRole.PRIMARY,'{"path":"DO NOT COPY PARTIAL',
                         usage={"output_tokens":4096},output_limit_reached=False,
                         output_truncated=False),
-            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])],limit=3)
+            row(TEST,edits=[test_edit()])],limit=3)
         artifact=producer.produce(item())
         self.assertIn("new test",artifact.files[TEST])
         self.assertEqual(len(provider.requests),3)
@@ -102,15 +118,15 @@ class PartitionTests(unittest.TestCase):
         self.assertEqual(context["repository_snapshot"][MIG],"select 1;")
     def test_malformed_retry_keeps_last_valid_continuation(self):
         producer,provider=self.make([
-            row(MIG,"continue","begin;\\n",remaining="finish the transaction"),
+            row(MIG,"continue","begin;\n",remaining="finish the transaction"),
             ModelResult(ModelRole.PRIMARY,'{"path":'),
-            row(MIG,edits=[{"anchor":"begin;","replacement":"begin; commit;"}]),
-            row(TEST,edits=[{"anchor":"old test","replacement":"new test"}])],limit=4)
+            row(MIG,edits=[line_edit(MIG,"begin;\n",0,1,"begin; commit;\n")]),
+            row(TEST,edits=[test_edit()])],limit=4)
         artifact=producer.produce(item())
-        self.assertEqual(artifact.files[MIG],"begin; commit;\\n")
+        self.assertEqual(artifact.files[MIG],"begin; commit;\n")
         retry=json.loads(provider.requests[2].context)
         self.assertEqual(retry["partition"]["remaining_work_in_target"],"finish the transaction")
-        self.assertEqual(retry["repository_snapshot"][MIG],"begin;\\n")
+        self.assertEqual(retry["repository_snapshot"][MIG],"begin;\n")
     def test_no_retry_for_duplicate_json_keys_or_budget_exhaustion(self):
         for bad,limit in ((ModelResult(ModelRole.PRIMARY,'{"path":"one","path":"two"}'),6),
                           (ModelResult(ModelRole.PRIMARY,'{"path":'),2)):
@@ -125,8 +141,8 @@ class PartitionTests(unittest.TestCase):
 
     def test_no_partial_artifact_on_bad_second_target(self):
         for bad in (row("unapproved.sql",content="bad"),
-                    row(TEST,edits=[{"anchor":"absent","replacement":"bad"}]),
-                    row(TEST,content="Bearer "+"a"*20),
+                    row(TEST,edits=[{"start":"absent","end":"absent","replacement":"bad"}]),
+                    row(TEST,edits=[line_edit(TEST,"begin;\nold test\nrollback;\n",1,2,"Bearer "+"a"*20+"\n")]),
                     ModelResult(ModelRole.PRIMARY,"{",output_truncated=True)):
             producer,_=self.make([row(MIG,content="select 1;"),bad],limit=2)
             with self.subTest(bad=type(bad).__name__),self.assertRaises((ValueError,PermissionError)):
@@ -150,6 +166,23 @@ class PartitionTests(unittest.TestCase):
         producer,provider=self.make([])
         with self.assertRaises(PermissionError):producer.produce(source)
         self.assertEqual(provider.requests,[])
+
+    def test_zero_price_default_partition_has_bounded_extra_calls_only_when_fresh(self):
+        from decimal import Decimal
+        from ai_product_factory.private_chat_provider import SqlInfodiveProvider, PrivateChatConfig
+        from ai_product_factory.private_model_metering import MeteredPrivateProvider, PrivatePricing
+        config=PrivateChatConfig(base_url="http://10.66.66.1",model_id="fixture",
+                                 allow_private_http=True)
+        provider=SqlInfodiveProvider(config,credential=lambda:"fixture")
+        metered=MeteredPrivateProvider(provider,PrivatePricing(Decimal(0),Decimal(0)))
+        fallback=NoFallback()
+        executor=ModelExecutor(primary=metered)
+        selected=select_partitioned_private_producer(executor,fallback,checkpoint=lambda:None,deadline=720)
+        self.assertEqual(selected.executor.budget.max_primary_calls_per_task,12)
+        self.assertEqual(executor.budget.max_primary_calls_per_task,6)
+        custom=ModelExecutor(primary=metered,budget=ModelBudget(max_primary_calls_per_task=3))
+        selected=select_partitioned_private_producer(custom,fallback,checkpoint=lambda:None,deadline=720)
+        self.assertIs(selected.executor,custom)
 
     def test_non_metered_provider_cannot_activate_partition(self):
         fallback=NoFallback()
