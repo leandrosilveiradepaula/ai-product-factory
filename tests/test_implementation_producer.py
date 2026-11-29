@@ -2,6 +2,7 @@ import json,unittest
 from ai_product_factory.execution_worker import DirectExecutionItem
 from ai_product_factory.model_executor import ModelExecutor,ModelResult,ModelRole
 from ai_product_factory.implementation_producer import ModelImplementationProducer
+from ai_product_factory.pinned_line_edits import PinnedLineSource
 class Provider:
  def __init__(self,output):self.output=output;self.calls=0
  def execute(self,request):self.calls+=1;return ModelResult(ModelRole.PRIMARY,self.output,provider_ref="x")
@@ -97,9 +98,11 @@ class ExactFileSlotTests(unittest.TestCase):
  def setUp(self):
   from dataclasses import replace
   self.paths=("app/server.js","app/new.js","app/unchanged.js")
+  self.original="first\nunique old\nlast\n"
   self.item=replace(item(),change_set_id="cs",write_scopes=self.paths,context_packet={
    "repository":{"write_scopes":list(self.paths),"verified_new_file_paths":["app/new.js"]},
-   "repository_snapshot":{"app/server.js":"first\\nunique old\\nlast\\n","app/unchanged.js":"unchanged"}})
+   "repository_snapshot":{"app/server.js":self.original,"app/unchanged.js":"unchanged"}})
+  self.source=PinnedLineSource("app/server.js",self.original)
  def produce(self,files,*,blocked="",raw=None,flags=None,work=None):
   data={"plan_markdown":"plan","files":files,"commit_message":"fix: x",
         "pr_title":"fix","pr_body":"details","blocked_reason":blocked,"decision_needed":None}
@@ -111,22 +114,28 @@ class ExactFileSlotTests(unittest.TestCase):
   result=ModelImplementationProducer(ModelExecutor(primary=P())).produce(work or self.item)
   return result,captured[0]
  def valid(self):
-  return {"app/server.js":{"content":"","edits":[{"anchor":"first","replacement":"start"},
-          {"anchor":"unique old","replacement":"new"}]},
-          "app/new.js":{"content":"new file","edits":[]},"app/unchanged.js":None}
- def test_exact_slots_schema_and_multi_edit_materialization(self):
+  b=self.source.boundary
+  return {"app/server.js":{"edits":[{"start":b(0),"end":b(1),"replacement":"start\n"},
+          {"start":b(1),"end":b(2),"replacement":"new\n"}]},
+          "app/new.js":{"content":"new file"},"app/unchanged.js":None}
+ def test_disjoint_slots_schema_and_multi_edit_materialization(self):
   result,request=self.produce(self.valid())
   schema=request.output_schema["properties"]["files"]
   self.assertEqual(schema["type"],"object")
   self.assertEqual(schema["required"],list(self.paths))
   self.assertEqual(set(schema["properties"]),set(self.paths))
   self.assertFalse(schema["additionalProperties"])
-  for shape in schema["properties"].values():
+  for path,shape in schema["properties"].items():
    self.assertEqual(shape["type"],["object","null"])
-   self.assertEqual(shape["required"],["content","edits"])
+   self.assertEqual(shape["required"],["content"] if path=="app/new.js" else ["edits"])
+   self.assertEqual(set(shape["properties"]),set(shape["required"]))
    self.assertFalse(shape["additionalProperties"])
-  self.assertIn("single edits array",request.objective)
-  self.assertEqual(result.files,{"app/server.js":"start\\nnew\\nlast\\n","app/new.js":"new file"})
+  context=json.loads(request.context)
+  self.assertEqual(context["source_lines"]["app/server.js"],self.source.view())
+  self.assertNotIn("app/server.js",context["repository_snapshot"])
+  self.assertEqual(self.item.context_packet["repository_snapshot"]["app/server.js"],self.original)
+  self.assertNotIn("source_lines",self.item.context_packet)
+  self.assertEqual(result.files,{"app/server.js":"start\nnew\nlast\n","app/new.js":"new file"})
  def test_all_null_only_valid_for_explicit_blocker(self):
   empty=dict.fromkeys(self.paths)
   result,_=self.produce(empty,blocked="governance prohibits task")
@@ -143,7 +152,10 @@ class ExactFileSlotTests(unittest.TestCase):
             {"path":"app/server.js","content":"two","edits":[]}],
            {**files,"app/server.js":{"path":"app/server.js","content":"x","edits":[]}},
            {**files,"app/server.js":{"content":"x"}},
-           {**files,"app/server.js":{"content":"x","edits":None}}]
+           {**files,"app/server.js":{"edits":None}},
+           {**files,"app/server.js":{**files["app/server.js"],"content":"mixed"}},
+           {**files,"app/new.js":{"content":"new","edits":[]}},
+           {**files,"app/new.js":{"edits":files["app/server.js"]["edits"]}}]
   for value in invalid:
    with self.subTest(value=value),self.assertRaises(ValueError):self.produce(value)
  def test_duplicate_json_key_never_last_wins(self):
@@ -151,9 +163,10 @@ class ExactFileSlotTests(unittest.TestCase):
     "pr_title":"fix","pr_body":"details","blocked_reason":"","decision_needed":None})
   raw=raw.replace('"files": {','"files": {"app/server.js": null,',1)
   with self.assertRaisesRegex(ValueError,"duplicate key"):self.produce(None,raw=raw)
- def test_anchor_conflict_and_truncation_still_fail_closed(self):
+ def test_boundary_conflict_and_truncation_still_fail_closed(self):
   files=self.valid()
-  files["app/server.js"]["edits"].append({"anchor":"old","replacement":"conflict"})
+  files["app/server.js"]["edits"].append({"start":self.source.boundary(0),
+   "end":self.source.boundary(2),"replacement":"conflict"})
   with self.assertRaisesRegex(ValueError,"overlap"):self.produce(files)
   with self.assertRaisesRegex(ValueError,"provider limit"):self.produce(self.valid(),flags={"output_truncated":True})
  def test_unverified_or_broad_scope_preserves_array_contract(self):

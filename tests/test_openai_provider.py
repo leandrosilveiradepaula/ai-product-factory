@@ -71,6 +71,21 @@ class OpenAIResponsesProviderTests(unittest.TestCase):
         self.assertEqual(payload["text"]["format"]["schema"],schema)
         self.assertTrue(payload["text"]["format"]["strict"])
 
+    def test_incomplete_output_is_flagged_and_usage_remains_priceable(self):
+        captured=[]
+        def transport(method,url,headers,body):
+            captured.append(json.loads(body))
+            return 200, {"id":"resp_incomplete","status":"incomplete",
+                "incomplete_details":{"reason":"max_output_tokens"},"output":[],
+                "usage":{"input_tokens":10,"output_tokens":1200,"total_tokens":1210}}
+        provider=OpenAIResponsesProvider(api_key="placeholder-key",transport=transport)
+        result=provider.execute(ModelRequest(task_id="t",objective="x",context="y",max_output_tokens=1200))
+        self.assertEqual(captured[0]["max_output_tokens"],1200)
+        self.assertTrue(result.output_truncated)
+        self.assertTrue(result.output_limit_reached)
+        self.assertEqual(result.usage["output_tokens"],1200)
+        self.assertEqual(result.output,"")
+
     def test_unstructured_request_does_not_send_text_format(self):
         self.provider.execute(self.request)
         payload=self.transport.calls[-1][3]

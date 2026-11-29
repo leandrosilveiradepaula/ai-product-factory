@@ -80,6 +80,18 @@ class PrivateChatTests(unittest.TestCase):
             self.assertIs(result.output_limit_reached, reached)
             self.assertIs(result.output_truncated, truncated)
 
+    def test_request_output_cap_is_enforced_and_silent_overrun_detected(self):
+        captured=[]
+        def fake(method,url,headers,body,timeout):
+            captured.append(json.loads(body))
+            return 200, {"choices":[{"message":{"content":"partial"},"finish_reason":"stop"}],
+                         "usage":{"prompt_tokens":10,"completion_tokens":4096}}
+        provider=build_sql_infodive_provider(env={**ENV,"FACTORY_SQL_INFODIVE_MAX_TOKENS":"8192"},transport=fake)
+        result=provider.execute(ModelRequest(task_id="t",objective="x",context="y",max_output_tokens=3800))
+        self.assertEqual(captured[0]["max_tokens"],3800)
+        self.assertTrue(result.output_limit_reached)
+        self.assertFalse(result.output_truncated)
+
     def test_provider_response_errors_are_sanitized(self):
         for status, response in [
             (401, {"error": {"message": "test-sentinel-not-real"}}),

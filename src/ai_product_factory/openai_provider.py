@@ -230,11 +230,12 @@ class OpenAIResponsesProvider(ModelProvider):
         effort = reasoning_effort or self.policy.default_reasoning_effort
         prompt = self._render_prompt(request_data)
 
+        output_cap = min(self.policy.max_output_tokens, request_data.max_output_tokens or self.policy.max_output_tokens)
         payload = {
             "model": model,
             "input": prompt,
             "reasoning": {"effort": effort},
-            "max_output_tokens": self.policy.max_output_tokens,
+            "max_output_tokens": output_cap,
             "store": False,
         }
         if request_data.output_schema is not None:
@@ -283,7 +284,17 @@ class OpenAIResponsesProvider(ModelProvider):
                 raise OpenAICreditBalanceRejected(safe_message, request_id)
             raise RuntimeError(safe_message)
 
-        output_text = self._extract_output_text(data)
+        response_status = data.get("status")
+        incomplete = response_status is not None and response_status != "completed"
+        # Incomplete responses may carry genuine billable usage with no
+        # output text. Return flags so the meter prices that usage before
+        # the implementation producer rejects the incomplete artifact.
+        try:
+            output_text = self._extract_output_text(data)
+        except RuntimeError:
+            if not incomplete:
+                raise
+            output_text = ""
         usage_raw = data.get("usage") or {}
         usage = {
             key: float(value)
@@ -301,6 +312,10 @@ class OpenAIResponsesProvider(ModelProvider):
             provider_ref=data.get("id"),
             usage=usage,
             model=model,
+            output_limit_reached=(usage.get("output_tokens", 0) >= output_cap
+                or (isinstance(data.get("incomplete_details"), dict)
+                    and data["incomplete_details"].get("reason") == "max_output_tokens")),
+            output_truncated=incomplete,
         )
 
     def execute(self, request_data: ModelRequest) -> ModelResult:

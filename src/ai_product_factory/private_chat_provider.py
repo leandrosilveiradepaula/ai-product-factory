@@ -202,10 +202,11 @@ class SqlInfodiveProvider:
                 raise PrivateModelError("structured model output contract too large")
             prompt["output_schema"] = request.output_schema
             prompt["output_rule"] = "Return only JSON matching output_schema; no Markdown fences."
+        output_cap = min(self.config.max_tokens, request.max_output_tokens or self.config.max_tokens)
         body = json.dumps({
             "model": self.config.model_id,
             "messages": [{"role": "user", "content": json.dumps(prompt, ensure_ascii=False)}],
-            "temperature": 0, "max_tokens": self.config.max_tokens, "stream": False,
+            "temperature": 0, "max_tokens": output_cap, "stream": False,
         }, ensure_ascii=False).encode("utf-8")
         try:
             status, payload = self._transport("POST", self.config.endpoint,
@@ -238,7 +239,7 @@ class SqlInfodiveProvider:
             model=self.config.model_id, provider_ref=PROVIDER_KEY,
             usage={"input_tokens": float(inp),
                    "output_tokens": float(out), "total_tokens": float(total)},
-            output_limit_reached=out >= self.config.max_tokens,
+            output_limit_reached=out >= output_cap,
             output_truncated=finish_reason in ("length", "max_tokens"),
         )
 
