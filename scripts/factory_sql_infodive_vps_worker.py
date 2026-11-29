@@ -17,9 +17,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         from ai_product_factory.primary_cost_config import require_primary_cost_capacity
+        from ai_product_factory.private_model_metering import require_free_ledger_access
         receipt = assess(
             os.environ, head=local_checkout_sha(),
-            capacity=require_primary_cost_capacity, tcp=args.tcp,
+            capacity=require_primary_cost_capacity,
+            free_ledger_check=require_free_ledger_access, tcp=args.tcp,
         ).receipt()
     except Exception:
         receipt = {

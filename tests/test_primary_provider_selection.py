@@ -8,7 +8,7 @@ from ai_product_factory.model_executor import ModelRequest
 from ai_product_factory.private_chat_provider import build_sql_infodive_provider
 from ai_product_factory.primary_provider_selection import (
     OPENAI, INFODIVE, selected_primary_provider,
-    require_primary_provider_ready, require_agent_provider_policy,
+    require_primary_provider_ready, require_agent_provider_policy, require_product_provider_policy,
 )
 from ai_product_factory.private_model_vps_readiness import assess
 
@@ -77,6 +77,14 @@ class GeneralProviderTests(unittest.TestCase):
         require_agent_provider_policy(
             SimpleNamespace(model_policy={"provider":INFODIVE,"enabled":True}),INFODIVE)
         require_agent_provider_policy(SimpleNamespace(model_policy={}),OPENAI)
+        for policy in ({"provider":INFODIVE,"enabled":True},
+                       {"provider":OPENAI,"enabled":False},{"provider":"unknown","enabled":True}):
+            with self.assertRaises(PermissionError):
+                require_agent_provider_policy(SimpleNamespace(model_policy=policy),OPENAI)
+        product=SimpleNamespace(agent_key="product",model_policy={"provider":INFODIVE,"enabled":True})
+        with self.assertRaises(PermissionError):
+            require_product_provider_policy((product,),OPENAI)
+        require_product_provider_policy((product,),INFODIVE)
 
     def test_general_code_json_output_schema_is_transmitted(self):
         captured=[]
@@ -97,7 +105,8 @@ class GeneralProviderTests(unittest.TestCase):
 
     def test_preflight_ready_is_not_run_success(self):
         result=assess(ENV,head=SHA,route=lambda *a,**kw:None,
-                capacity=lambda:Policy()).receipt()
+                capacity=lambda:(_ for _ in ()).throw(AssertionError("paid capacity")),
+                free_ledger_check=lambda:None).receipt()
         self.assertEqual(result["status"],"preflight_ready")
         self.assertEqual(result["worker"],"configured")
         self.assertFalse(result["model_invoked"])

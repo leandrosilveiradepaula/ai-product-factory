@@ -27,7 +27,8 @@ class Tests(unittest.TestCase):
         calls=[]
         result=assess(ENV,head=SHA,
                       route=lambda base,**kw:calls.append(kw),
-                      capacity=lambda:Policy(),tcp=True)
+                      capacity=lambda:(_ for _ in ()).throw(AssertionError("paid capacity")),
+                      free_ledger_check=lambda:None,tcp=True)
         self.assertEqual(calls,[{"interface":"wg-ibm","tcp":True}])
         self.assertEqual(result.network,"verified")
         self.assertEqual(result.budget,"available")
@@ -58,10 +59,16 @@ class Tests(unittest.TestCase):
         reader.assert_not_called()
         self.assertEqual(result.price,"unapproved")
 
-    def test_budget_failure_never_returns_success(self):
+    def test_paid_budget_failure_never_returns_success(self):
         result=assess(
-            ENV,head=SHA,route=lambda *a,**kw:None,
+            {**ENV,"FACTORY_SQL_INFODIVE_INPUT_USD_PER_MILLION":"1"},head=SHA,route=lambda *a,**kw:None,
             capacity=lambda:(_ for _ in ()).throw(PermissionError("budget")))
+        self.assertEqual(result.budget,"blocked")
+        self.assertEqual(result.receipt()["status"],"blocked")
+
+    def test_free_ledger_failure_never_returns_success(self):
+        result=assess(ENV,head=SHA,route=lambda *a,**kw:None,
+            free_ledger_check=lambda:(_ for _ in ()).throw(RuntimeError("ledger")))
         self.assertEqual(result.budget,"blocked")
         self.assertEqual(result.receipt()["status"],"blocked")
 

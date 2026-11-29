@@ -134,6 +134,21 @@ class PartitionTests(unittest.TestCase):
             producer,provider=self.make([bad],limit=limit)
             with self.assertRaises(ValueError):producer.produce(item())
             self.assertEqual(len(provider.requests),1)
+    def test_invalid_metadata_type_discards_response_and_retries_once(self):
+        invalid=row(MIG,content="do not reuse",remaining=None)
+        producer,provider=self.make([invalid,row(MIG,content="select 1;"),
+                                      row(TEST,edits=[fixture_edit()])],limit=3)
+        result=producer.produce(item())
+        self.assertEqual(result.files[MIG],"select 1;")
+        self.assertEqual(len(provider.requests),3)
+        context=json.loads(provider.requests[1].context)
+        self.assertIn("metadata types/status",context["partition"]["previous_response_discarded_reason"])
+        self.assertNotIn("do not reuse",provider.requests[1].context)
+        unsafe=row(MIG,content="select 1;",summary="Bearer "+"a"*20)
+        producer,provider=self.make([unsafe],limit=3)
+        with self.assertRaises(PermissionError):producer.produce(item())
+        self.assertEqual(len(provider.requests),1)
+
     def test_malformed_json_retry_is_at_most_once(self):
         bad=ModelResult(ModelRole.PRIMARY,'{"path":')
         producer,provider=self.make([bad,bad],limit=6)

@@ -25,13 +25,37 @@ def selected_primary_provider(env: Mapping[str, str] | None = None) -> str:
 
 
 def require_agent_provider_policy(profile: object, provider: str) -> None:
-    """Reject a private-LLM Direct assignment owned by another provider."""
-    if provider == OPENAI:
-        return
+    """An explicit provider binding is authoritative in BOTH directions."""
     policy = getattr(profile, "model_policy", None)
-    if (not isinstance(policy, dict) or policy.get("provider") != INFODIVE
+    if provider == OPENAI:
+        # Legacy profiles without a provider retain their existing route.
+        # Persisted AgentProfile.model_policy is a validated dictionary.
+        if isinstance(policy, dict) and (
+                policy.get("enabled") is False
+                or ("provider" in policy and (policy["provider"] != OPENAI
+                    or policy.get("enabled") is not True))):
+            raise PermissionError("agent model policy does not authorize OpenAI")
+        return
+    if (provider != INFODIVE or not isinstance(policy, dict)
+            or policy.get("provider") != INFODIVE
             or policy.get("enabled") is not True):
         raise PermissionError("agent model policy does not authorize private provider")
+
+
+def require_product_provider_policy(profiles, provider: str) -> None:
+    """Respect an explicit Product binding before any shared queue claim.
+
+    Older installations with an unbound product profile retain their explicitly
+    configured runtime lane. A bound profile cannot be executed by the other
+    provider, even when the hosted API key is configured.
+    """
+    product = [profile for profile in profiles if profile.agent_key == "product"]
+    if len(product) > 1:
+        raise PermissionError("ambiguous Product model policy")
+    if product:
+        policy = product[0].model_policy
+        if policy.get("enabled") is False or "provider" in policy:
+            require_agent_provider_policy(product[0], provider)
 
 
 def require_primary_provider_ready(

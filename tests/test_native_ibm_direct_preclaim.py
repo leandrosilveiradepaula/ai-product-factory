@@ -24,7 +24,7 @@ class NativeVpsDirectClaimTests(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, env, clear=True))
         stack.enter_context(patch("ai_product_factory.runtime_cli.require_primary_runtime_enabled"))
         stack.enter_context(patch("ai_product_factory.runtime_cli.require_primary_provider_ready"))
-        stack.enter_context(patch("ai_product_factory.runtime_cli.require_paid_runtime_budget"))
+        stack.enter_context(patch("ai_product_factory.runtime_cli.require_selected_primary_capacity"))
         scheduler = stack.enter_context(patch("ai_product_factory.runtime_cli.SupabaseAgentScheduler"))
         scheduler.return_value.require_route_tools.return_value = SimpleNamespace(
             model_policy={"provider": "infodive_ibm_cloud", "enabled": True},

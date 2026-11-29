@@ -67,6 +67,7 @@ def assess(
     head: str | None = None,
     route: Callable[..., object] = verify_existing_vps_route,
     capacity: Callable[[], object] | None = None,
+    free_ledger_check: Callable[[], object] | None = None,
     tcp: bool = False,
 ) -> VpsSqlReadiness:
     src = os.environ if env is None else env
@@ -90,19 +91,24 @@ def assess(
 
     # Presence is not remote authentication validation. Never return a value.
     secret = "configured" if bool(src.get(SECRET_ENV)) else "missing"
+    pricing = None
     try:
-        PrivatePricing.from_env(src)
+        pricing = PrivatePricing.from_env(src)
         price = "approved"
     except (PrivateModelError, TypeError, ValueError):
         price = "unapproved"
     budget = "unverified"
-    if capacity is not None and code == "verified" and network == "verified" and price == "approved":
+    if code == "verified" and network == "verified" and pricing is not None:
         try:
-            policy = capacity()
-            reserve = getattr(policy, "reserve_usd", None)
-            if not isinstance(reserve, Decimal) or reserve <= 0:
-                raise ValueError
-            budget = "available"
+            if pricing.is_zero_price and free_ledger_check is not None:
+                free_ledger_check()
+                budget = "available"
+            elif not pricing.is_zero_price and capacity is not None:
+                policy = capacity()
+                reserve = getattr(policy, "reserve_usd", None)
+                if not isinstance(reserve, Decimal) or not reserve.is_finite() or reserve <= 0:
+                    raise ValueError
+                budget = "available"
         except (PermissionError, RuntimeError, ValueError, OSError):
             budget = "blocked"
     # Reuse existing Factory Product and Direct durable CAS/lease queues.
