@@ -132,7 +132,8 @@ class ExactFileSlotTests(unittest.TestCase):
    self.assertFalse(shape["additionalProperties"])
   context=json.loads(request.context)
   self.assertEqual(context["source_lines"]["app/server.js"],self.source.view())
-  self.assertEqual(context["repository_snapshot"],self.item.context_packet["repository_snapshot"])
+  self.assertNotIn("app/server.js",context["repository_snapshot"])
+  self.assertEqual(self.item.context_packet["repository_snapshot"]["app/server.js"],self.original)
   self.assertNotIn("source_lines",self.item.context_packet)
   self.assertEqual(result.files,{"app/server.js":"start\nnew\nlast\n","app/new.js":"new file"})
  def test_all_null_only_valid_for_explicit_blocker(self):

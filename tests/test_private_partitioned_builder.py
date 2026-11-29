@@ -24,7 +24,7 @@ def line_edit(path, prior, start, end, replacement):
     return {"start":source.boundary(start),"end":source.boundary(end),"replacement":replacement}
 
 
-def test_edit():
+def fixture_edit():
     return line_edit(TEST,"begin;\nold test\nrollback;\n",1,2,"new test\n")
 
 
@@ -72,7 +72,7 @@ class PartitionTests(unittest.TestCase):
         producer,provider=self.make([
             row(MIG,"continue","begin;\n-- migration\n",remaining="finish transaction"),
             row(MIG,edits=[line_edit(MIG,"begin;\n-- migration\n",1,2,"-- migration\ncommit;\n")]),
-            row(TEST,edits=[test_edit()])])
+            row(TEST,edits=[fixture_edit()])])
         artifact=producer.produce(item())
         self.assertEqual(artifact.files[MIG],"begin;\n-- migration\ncommit;\n")
         self.assertIn("new test",artifact.files[TEST])
@@ -92,7 +92,7 @@ class PartitionTests(unittest.TestCase):
         producer,provider=self.make([
             ModelResult(ModelRole.PRIMARY,"partial secretless JSON",output_limit_reached=True),
             row(MIG,content="begin;\ncommit;\n"),
-            row(TEST,edits=[test_edit()])])
+            row(TEST,edits=[fixture_edit()])])
         artifact=producer.produce(item())
         self.assertNotIn("partial",artifact.files[MIG])
         self.assertIn("1200",provider.requests[1].objective)
@@ -106,7 +106,7 @@ class PartitionTests(unittest.TestCase):
             ModelResult(ModelRole.PRIMARY,'{"path":"DO NOT COPY PARTIAL',
                         usage={"output_tokens":4096},output_limit_reached=False,
                         output_truncated=False),
-            row(TEST,edits=[test_edit()])],limit=3)
+            row(TEST,edits=[fixture_edit()])],limit=3)
         artifact=producer.produce(item())
         self.assertIn("new test",artifact.files[TEST])
         self.assertEqual(len(provider.requests),3)
@@ -121,12 +121,13 @@ class PartitionTests(unittest.TestCase):
             row(MIG,"continue","begin;\n",remaining="finish the transaction"),
             ModelResult(ModelRole.PRIMARY,'{"path":'),
             row(MIG,edits=[line_edit(MIG,"begin;\n",0,1,"begin; commit;\n")]),
-            row(TEST,edits=[test_edit()])],limit=4)
+            row(TEST,edits=[fixture_edit()])],limit=4)
         artifact=producer.produce(item())
         self.assertEqual(artifact.files[MIG],"begin; commit;\n")
         retry=json.loads(provider.requests[2].context)
         self.assertEqual(retry["partition"]["remaining_work_in_target"],"finish the transaction")
-        self.assertEqual(retry["repository_snapshot"][MIG],"begin;\n")
+        self.assertNotIn(MIG,retry["repository_snapshot"])
+        self.assertEqual("".join(line for _,line in retry["source_lines"][MIG]["rows"]),"begin;\n")
     def test_no_retry_for_duplicate_json_keys_or_budget_exhaustion(self):
         for bad,limit in ((ModelResult(ModelRole.PRIMARY,'{"path":"one","path":"two"}'),6),
                           (ModelResult(ModelRole.PRIMARY,'{"path":'),2)):
@@ -183,6 +184,9 @@ class PartitionTests(unittest.TestCase):
         custom=ModelExecutor(primary=metered,budget=ModelBudget(max_primary_calls_per_task=3))
         selected=select_partitioned_private_producer(custom,fallback,checkpoint=lambda:None,deadline=720)
         self.assertIs(selected.executor,custom)
+        explicit_default=ModelExecutor(primary=metered,budget=ModelBudget())
+        selected=select_partitioned_private_producer(explicit_default,fallback,checkpoint=lambda:None,deadline=720)
+        self.assertIs(selected.executor,explicit_default)
 
     def test_non_metered_provider_cannot_activate_partition(self):
         fallback=NoFallback()

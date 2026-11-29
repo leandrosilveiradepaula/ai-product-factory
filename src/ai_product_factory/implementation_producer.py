@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 from .work_unit_context import enforce_write_scopes
-from .pinned_line_edits import PinnedLineSource, change_schema, materialize_change, RANGE_INSTRUCTIONS
+from .pinned_line_edits import compact_line_context, change_schema, materialize_change, RANGE_INSTRUCTIONS
 from .execution_worker import DirectExecutionItem,ImplementationArtifact
 from .model_executor import ModelExecutor,ModelRequest
 from .models import ExecutionRoute
@@ -67,8 +67,7 @@ class ModelImplementationProducer:
   slots=_exact_file_slots(item,packet) if bounded else ()
   if slots:
    snapshot=packet["repository_snapshot"]
-   context={**packet,"source_lines":{path:PinnedLineSource(path,snapshot[path]).view()
-                                   for path in slots if path in snapshot}}
+   context=compact_line_context(packet,slots)
    objective += (" The files object has one required key for EVERY exact authorized file path. "
                  "For an unchanged file return null. For an existing file return only an edits object; "
                  "for a verified new file return only a content object with complete initial content. "
@@ -155,6 +154,8 @@ class ModelImplementationProducer:
   if not isinstance(data,dict):raise ValueError("implementation output must be a JSON object")
   raw_files=data.get("files")
   if slots:
+   if set(data)!=set(schema["required"]) or not isinstance(data["blocked_reason"],str):
+    raise ValueError("invalid exact implementation envelope")
    if not isinstance(raw_files,dict) or set(raw_files)!=set(slots):
     raise ValueError("implementation output must contain exactly the authorized file slots")
    entries=[]
@@ -163,6 +164,8 @@ class ModelImplementationProducer:
     if value is None:continue
     content=materialize_change(path,snapshot.get(path),value)
     entries.append({"path":path,"content":content,"edits":[]})
+   if sum(len(entry["content"].encode("utf-8")) for entry in entries)>200_000:
+    raise ValueError("exact implementation exceeds total byte budget")
    raw_files=entries
   elif not isinstance(raw_files,list):raise ValueError("implementation output files must be an array")
   blocked_reason=str(data.get("blocked_reason") or "").strip()

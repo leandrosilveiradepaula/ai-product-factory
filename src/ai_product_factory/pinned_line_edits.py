@@ -16,6 +16,8 @@ _MAX_FILE_BYTES = 100_000
 _MAX_EDITS = 64
 _MARKERS = ("[CONTEXT_EXCERPT", "[REDACTED_SECRET]", "[REDACTED_SUPABASE_SECRET_PREFIX]")
 RANGE_INSTRUCTIONS = (
+    "For any path in source_lines, its complete exact source is supplied there rather than "
+    "duplicated in repository_snapshot. Other files remain context only. "
     "Use source_lines for the exact target. Each row starts with a boundary ID "
     "immediately BEFORE that source line; eof is the boundary after the last line. "
     "A range edit has start, end, replacement. Copy the exact boundary IDs, "
@@ -126,6 +128,28 @@ class PinnedLineSource:
             cursor = b
         parts.extend(lines[cursor:])
         return _validate_output("".join(parts), self.text)
+
+
+def compact_line_context(context: dict, paths: tuple[str, ...]) -> dict:
+    """Expose complete source exactly once in a derived model-only packet.
+
+    Keep raw governance documents verbatim for authorization and never change
+    the original packet or its durable hash. Earlier staged sources that are
+    not the current target remain available to coordinate interfaces.
+    """
+    snapshot = context["repository_snapshot"]
+    projected = dict(context)
+    if "sha256" in projected:
+        projected["original_context_sha256"] = projected.pop("sha256")
+    views = {path: PinnedLineSource(path, snapshot[path]).view()
+             for path in paths if path in snapshot}
+    governance = {"AGENTS.md", "docs/codex/CURRENT_TASK.md"}
+    projected["repository_snapshot"] = {
+        path: text for path, text in snapshot.items()
+        if path not in views or path in governance
+    }
+    projected["source_lines"] = views
+    return projected
 
 
 def materialize_change(path: str, prior: str | None, change: object) -> str:

@@ -14,7 +14,7 @@ import time
 
 from .execution_worker import ImplementationArtifact
 from .model_executor import ModelExecutor, ModelBudget, ModelRequest, ModelRole
-from .pinned_line_edits import PinnedLineSource, change_schema, materialize_change, RANGE_INSTRUCTIONS
+from .pinned_line_edits import compact_line_context, change_schema, materialize_change, RANGE_INSTRUCTIONS
 from .models import ExecutionRoute
 from .private_chat_provider import SqlInfodiveProvider
 from .private_model_metering import MeteredPrivateProvider
@@ -150,8 +150,7 @@ class PartitionedPrivateProducer:
                 context["repository_snapshot"] = {**original, **staged}
                 prior = staged.get(path, original.get(path))
                 existing = prior is not None
-                if existing:
-                    context["source_lines"] = {path: PinnedLineSource(path, prior).view()}
+                context = compact_line_context(context, (path,))
                 context["partition"] = {
                     "target": path, "ordered_targets": ordered,
                     "completed_targets": ordered[:i],
@@ -284,7 +283,7 @@ def select_partitioned_private_producer(executor, fallback, *, checkpoint, deadl
     # retain their existing budget. The lease deadline and live ledger gate
     # still constrain every individual call.
     partition_executor = executor
-    if executor.budget == ModelBudget() and not executor.has_started:
+    if executor.uses_default_budget and not executor.has_started:
         partition_executor = ModelExecutor(primary=provider,
             budget=ModelBudget(max_primary_calls_per_task=12, max_codex_calls_per_task=0))
     return PartitionedPrivateProducer(
