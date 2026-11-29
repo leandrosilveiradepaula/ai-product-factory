@@ -26,7 +26,8 @@ def parse(jobs, *, count=None):
 class NativeCIJobFailureTests(unittest.TestCase):
     def test_verified_code_steps_use_closed_labels_and_no_raw_log(self):
         for step in ("Tests", "TypeScript", "Build", "New lint errors",
-                     "Dependency audit regression guard"):
+                     "Dependency audit regression guard", "Run unit, UI and end-to-end domain tests",
+                     "Typecheck source"):
             with self.subTest(step=step):
                 failures = parse([job(step=step)])
                 self.assertEqual(len(failures), 1)

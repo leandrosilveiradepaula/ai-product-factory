@@ -12,9 +12,8 @@ from decimal import Decimal
 from uuid import UUID
 
 from .private_chat_provider import PrivateChatConfig
-from .private_model_metering import PrivatePricing
+from .private_model_metering import PrivatePricing, require_free_ledger_access
 from .private_model_vps_route import verify_existing_vps_route
-from .primary_cost_config import require_primary_cost_capacity
 from .supabase_server import resolve_supabase_server_config
 
 
@@ -106,7 +105,7 @@ def warmup_if_pending(
     env: Mapping[str, str], *,
     pending: Callable[[Mapping[str, str]], bool] = has_queued_product_run,
     route: Callable[..., object] = verify_existing_vps_route,
-    capacity: Callable[[], object] = require_primary_cost_capacity,
+    capacity: Callable[[], object] = require_free_ledger_access,
     request: Callable[[PrivateChatConfig, str], tuple[int, dict]] = _post,
 ) -> dict:
     if (

@@ -175,6 +175,8 @@ class PartitionedPrivateProducer:
                     "approved human decisions and security constraints authoritative. Earlier staged files "
                     "are uncommitted proposals to coordinate interfaces, NOT evidence of tests or release. "
                     "Return exactly the requested JSON object, no prose. Keep summary short. "
+                    "status, summary, remaining and blocked_reason are strings, never null. "
+                    "Use an empty string for inapplicable remaining or blocked_reason. "
                     "The change field has only one allowed form. Existing files use only edits; "
                     "new files use only complete initial content. Never combine forms. "
                     + (RANGE_INSTRUCTIONS + " " if existing else "") +
@@ -223,11 +225,24 @@ class PartitionedPrivateProducer:
                     continue
                 if set(row) != set(schema["required"]) or row["path"] != path:
                     raise PermissionError("partition response exceeds exact target contract")
-                for key in ("status", "summary", "remaining", "blocked_reason"):
-                    if not isinstance(row[key], str) or redact_repository_text(row[key]) != row[key]:
-                        raise ValueError("invalid partition status or unsafe summary")
-                if not row["summary"].strip() or len(row["summary"]) > 1000 or len(row["remaining"]) > 1000:
-                    raise ValueError("partition summary or continuation is invalid")
+                metadata_keys = ("status", "summary", "remaining", "blocked_reason")
+                # Never retry credential-like strings or repair unsafe edits.
+                if any(isinstance(row[key], str) and redact_repository_text(row[key]) != row[key]
+                       for key in metadata_keys):
+                    raise PermissionError("unsafe partition metadata")
+                malformed_metadata = (any(not isinstance(row[key], str) for key in metadata_keys)
+                    or row["status"] not in ("complete", "continue", "unchanged", "blocked")
+                    or not row["summary"].strip() or len(row["summary"]) > 1000
+                    or len(row["remaining"]) > 1000)
+                if malformed_metadata:
+                    if retried_format or not may_continue:
+                        raise ValueError("invalid partition metadata types or status")
+                    # A non-strict private server may emit null where the schema
+                    # requires a string. Discard the ENTIRE response; retry only
+                    # the formatting issue with the existing bound.
+                    retried_format = True
+                    discarded_reason = "metadata types/status: every status, summary, remaining and blocked_reason must be a string; use empty string instead of null"
+                    continue
                 status = row["status"]
                 if status == "blocked":
                     if row["change"] is not None or not row["blocked_reason"].strip() or row["remaining"]:

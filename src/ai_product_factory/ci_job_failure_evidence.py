@@ -12,6 +12,8 @@ from dataclasses import dataclass
 _SHA = re.compile(r"[0-9a-f]{40}")
 _CODE_STEPS = {
     "tests": "tests",
+    "run unit, ui and end-to-end domain tests": "tests",
+    "typecheck source": "typescript",
     "unit tests": "unit-tests",
     "integration tests": "integration-tests",
     "pytest": "pytest",
