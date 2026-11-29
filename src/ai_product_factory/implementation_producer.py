@@ -15,7 +15,8 @@ def _exact_file_slots(item:DirectExecutionItem,packet:dict)->tuple[str,...]:
  if not isinstance(repo,dict) or not isinstance(snapshot,dict):return ()
  scopes=repo.get("write_scopes");new_paths=repo.get("verified_new_file_paths",[])
  if not isinstance(scopes,list) or not 1<=len(scopes)<=32 or not isinstance(new_paths,list):return ()
- if tuple(scopes)!=tuple(item.write_scopes):return ()
+ frozen=getattr(item,"write_scopes",None)
+ if not isinstance(frozen,(tuple,list)) or tuple(scopes)!=tuple(frozen):return ()
  if any(not isinstance(path,str) or not path or len(path)>450
         or path!=path.strip() or any(c in path for c in ("\\","*","?"))
         or any(ord(c)<32 or ord(c)==127 for c in path)

@@ -81,6 +81,8 @@ class GreenfieldGovernancePromptTests(unittest.TestCase):
             ctx["repository"]["write_scopes"],
             ["supabase/migrations/001_permissions.sql"],
         )
+        # Legacy callers without a separately frozen scope retain their array contract.
+        self.assertEqual(request.output_schema["properties"]["files"]["type"], "array")
         self.assertIn("AGENTS.md may legitimately be absent", request.objective)
         self.assertIn("do not invent its content or block solely", request.objective)
         self.assertIn("No production merge", json.dumps(ctx))
