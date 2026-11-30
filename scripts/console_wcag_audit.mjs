@@ -13,7 +13,8 @@ const SAFE_CLASS_NAMES=new Set([
   "overviewActivityDetails","overviewActivityBody","section","card","muted","mono",
   "pageHeader","eyebrow","title","subtitle","metricCard","metricLabel","metric",
   "metricNote","pill","linkButton","sectionHeader","emptyState","table","tableRow",
-  "tableHeader","timeline","timelineItem","timelineMeta","badgeLine","technicalDetails"
+  "tableHeader","timeline","timelineItem","timelineMeta","badgeLine","technicalDetails",
+  "compactRow","compactList","panelHeading","valueList","valueRow","projectTechnicalBody","projectTechnicalDetails","denseStack","stack","readinessDomain","readinessDomainHeading","detailItem","detailGrid","macroStage","macroLifecycle","projectMoreActions","projectMoreActionsMenu","mobileQuickNav","projectOrientation"
 ]);
 const SAFE_TAG_NAMES=new Set(["a","article","b","button","details","div","h1","h2","h3",
   "li","main","nav","p","section","small","span","strong","summary","table","td","th","tr"]);
@@ -28,13 +29,17 @@ function safeOpacity(value){
   const number=Number(value);
   return Number.isFinite(number)&&number>=0&&number<=1?number:null;
 }
+// Render dimensions are bounded and rounded; no selectors, coordinates or content.
+function safeDimension(value){
+  return typeof value==="number"&&Number.isFinite(value)&&value>=0?Math.min(10000,Math.round(value)):null;
+}
 function safeNodeSignal(value){
   if(!value||typeof value!=="object")return {resolved:false};
   const classes=Array.isArray(value.classes)?value.classes.filter(name=>SAFE_CLASS_NAMES.has(name)).slice(0,4):[];
   const tag=SAFE_TAG_NAMES.has(value.tag)?value.tag:"other";
   const style=value.style&&typeof value.style==="object"?value.style:{};
   const pseudo=value.pseudo&&typeof value.pseudo==="object"?value.pseudo:{};
-  const surface={tag,classes,color:safeColor(style.color),backgroundColor:safeColor(style.backgroundColor),
+  const surface={tag,classes,width:safeDimension(style.width),height:safeDimension(style.height),color:safeColor(style.color),backgroundColor:safeColor(style.backgroundColor),
     backgroundImage:style.backgroundImage==="none"?"none":"present",opacity:safeOpacity(style.opacity),
     filter:style.filter===true,backdropFilter:style.backdropFilter===true,
     mixBlendMode:style.mixBlendMode==="normal"?"normal":"non-normal"};

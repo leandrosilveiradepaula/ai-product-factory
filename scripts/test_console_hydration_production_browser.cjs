@@ -21,11 +21,26 @@ const REFRESH_TOKEN="offline-fixture-refresh";
 let refreshCalls=0;
 let fixtureRecoveryEligible=false;
 let fixtureRecoveryReceipt=null;
+let fixturePendingWork=false;
 const MOCK_KEY="sb_secret_offline_fixture_not_real";
 const PUB_KEY="offline-fixture-publishable";
 const B3_RUN_ID="93fd8cdc-f000-4a01-978e-463798628e4e";
 const B3_TASK_ID="11111111-2222-4333-8444-555555555555";
 const B3_PROJECT_ID="11111111-3333-4444-8555-666666666666";
+const PENDING_TASK_ID="22222222-1111-4111-8111-111111111111";
+const PENDING_RUN_ID="22222222-2222-4222-8222-222222222222";
+const REQUEST_ID="33333333-1111-4111-8111-111111111111";
+const ATTACHMENT_ID="33333333-2222-4222-8222-222222222222";
+const PENDING_TITLE="Reconciliar projeto existente antes da continuidade";
+const ATTACHMENT_NAME="fixture-"+ "LongUnbrokenFilename".repeat(8)+".pdf";
+const pendingTask={id:PENDING_TASK_ID,project_id:B3_PROJECT_ID,journey_id:null,
+ title:PENDING_TITLE,status:"failed",complexity:"medium",external_key:null,
+ created_at:"2026-11-25T12:49:00Z",updated_at:"2026-11-25T12:49:54Z"};
+const pendingRun={id:PENDING_RUN_ID,task_id:PENDING_TASK_ID,journey_id:null,status:"failed",
+ execution_route:"direct",candidate_commit:null,branch_name:null,metadata:{},
+ created_at:"2026-11-25T12:49:01Z",started_at:"2026-11-25T12:49:02Z",
+ finished_at:"2026-11-25T12:49:54Z",attempt_count:1,lease_owner:null,
+ lease_expires_at:null,last_error:"Synthetic historical technical failure"};
 let mock,nextProcess,browser,appOrigin,mockOrigin;
 const violations=[];
 const driverErrors=[];
@@ -126,7 +141,9 @@ function localApi(req,res){
  }else if(u.pathname==="/rest/v1/factory_console_operators"){
   send(res,200,[{role:"operator",is_active:true}]);
  }else if(u.pathname==="/rest/v1/factory_projects"){
-  send(res,200,fixtureProjects);
+  send(res,200,fixturePendingWork?fixtureProjects.map(project=>({...project,manifest:{
+   ...project.manifest,continuation_request:{id:REQUEST_ID,summary:"Pedido anterior preservado na jornada.",
+    requested_at:"2026-11-25T12:00:00Z",attachment_count:1}}})):fixtureProjects);
  }else if(u.pathname==="/rest/v1/factory_agents"){
   send(res,200,fixtureAgents);
  }else if(u.pathname==="/rest/v1/factory_runs"){
@@ -138,13 +155,19 @@ function localApi(req,res){
       execution_route:"direct",candidate_commit:null,branch_name:null,
       metadata:{},created_at:"2026-11-01T12:00:00Z",attempt_count:1,
       lease_owner:null,lease_expires_at:null,last_error:null}]);
+  else if(fixturePendingWork && (u.searchParams.get("order")==="created_at.desc,id.desc"||
+    (u.searchParams.get("task_id")||"").includes(PENDING_TASK_ID)))send(res,200,[pendingRun]);
   else send(res,200,[]);
  }else if(u.pathname==="/rest/v1/factory_tasks"){
   if(u.searchParams.get("id")==="eq."+B3_TASK_ID)
     send(res,200,[{id:B3_TASK_ID,project_id:B3_PROJECT_ID,
       title:"Synthetic read-only regression task",status:"completed",
       complexity:"low"}]);
+  else if(fixturePendingWork && (u.searchParams.get("order")==="created_at.desc,id.desc"||
+    u.searchParams.get("project_id")==="eq."+B3_PROJECT_ID))send(res,200,[pendingTask]);
   else send(res,200,[]);
+ }else if(u.pathname==="/rest/v1/factory_project_attachments"&&fixturePendingWork){
+  send(res,200,[{id:ATTACHMENT_ID,original_name:ATTACHMENT_NAME,mime_type:"application/pdf",size_bytes:1024}]);
  }else if(u.pathname==="/rest/v1/factory_project_execution_controls"){
   // Isolated fixture must actually render the project control submit form.
   // Otherwise a project-detail "hydration PASS" misses the former
@@ -961,6 +984,51 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         assert.deepEqual(blockedAudit,{violations:[],incomplete:[]},"Historical blocked recovery must remain accessible");
       }finally{fixtureRecoveryEligible=false;fixtureRecoveryReceipt=null;}
     }
+    // The former empty project-detail fixture never painted the production
+    // failure: a long reason in an auto grid column reduced the task title
+    // to 0px at 390px. Exercise the real page with actual nonempty rows.
+    fixturePendingWork=true;
+    try{
+      for(const width of [1296,768,390,320]){
+        await page.setViewportSize({width,height:844});
+        const response=await page.goto(appOrigin+"/projects/ai-product-factory",{waitUntil:"networkidle",timeout:45000});
+        assert.equal(response?.status(),200);
+        const pending=page.locator("#technical-pendencies .compactRow");
+        const attachments=page.locator("#latest-request .compactRow");
+        assert.equal(await pending.count(),1,"Pending history must really render");
+        assert.equal(await attachments.count(),1,"Finalized attachment must really render");
+        assert.equal(await pending.locator("strong").innerText(),PENDING_TITLE);
+        assert.match(await pending.innerText(),/Há uma tarefa sem encerramento confirmado/);
+        assert.equal(await pending.getByRole("link",{name:"Ver execução"}).count(),1);
+        assert.equal(await attachments.locator("strong").innerText(),ATTACHMENT_NAME);
+        assert.equal(await attachments.getByRole("link",{name:"Baixar"}).count(),1);
+        const geometry=await page.evaluate(()=>{
+          const rows=[...document.querySelectorAll("#technical-pendencies .compactRow,#latest-request .compactRow")];
+          return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,rows:rows.map(row=>{
+            const box=row.getBoundingClientRect(),title=row.querySelector("strong"),t=title.getBoundingClientRect();
+            const range=document.createRange();range.selectNodeContents(title);
+            const lines=[...range.getClientRects()];
+            return {rowWidth:box.width,titleWidth:t.width,
+              textContained:lines.length>0&&lines.every(r=>r.left>=t.left-2&&r.right<=t.right+2),
+              childrenContained:[...row.children].every(child=>{
+                const r=child.getBoundingClientRect();return r.left>=box.left-2&&r.right<=box.right+2;
+              })};
+          })};
+        });
+        assert.equal(geometry.rows.length,2);
+        assert.ok(geometry.scroll<=width+2,JSON.stringify(geometry));
+        for(const row of geometry.rows){
+          assert.ok(row.titleWidth>=row.rowWidth*(width <= 860 ? .9 : .25),JSON.stringify(geometry));
+          assert.ok(row.textContained&&row.childrenContained,JSON.stringify(geometry));
+        }
+        await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
+        const evidenceAudit=await page.evaluate(async(tags)=>{
+          const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+        },tags);
+        assert.deepEqual(evidenceAudit,{violations:[],incomplete:[]},"Nonempty evidence at "+width+"px");
+      }
+    }finally{fixturePendingWork=false;}
     assert.equal(results.length,44,"Must exercise the same 44 surface/viewport modes as trusted audit");
     const problems=results.filter(x=>x.incomplete.length||x.violations.length);
     assert.deepEqual(problems,[],"Real Chromium/axe WCAG issues on inert fixture: "+JSON.stringify(problems));
