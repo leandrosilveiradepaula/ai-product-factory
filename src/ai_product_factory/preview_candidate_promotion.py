@@ -14,6 +14,7 @@ from typing import Callable
 from .github_loop import CIState
 from .github_rest import GitHubRequestError, GitHubRestAdapter
 from .journey_delivery_binding import JourneyBinding, JourneyBindingBlocked
+from .recovered_preview_ref import RecoveredPreviewRef
 
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -217,18 +218,42 @@ def promote_preview_candidate(
                 "branch": branch, "previous_sha": pr.base_sha, "reused": True,
             })
         return {"status": "ref_already_candidate", "branch": branch}
-    if current != pr.base_sha:
-        raise PreviewPromotionBlocked("preview_ref_drift")
+    expected = pr.base_sha
+    recovered = False
+    if current != expected:
+        proof = getattr(item, "recovered_preview_ref", None)
+        if (not is_v2 or not isinstance(proof, RecoveredPreviewRef)
+            or proof.run_id != item.run_id or proof.project_id != item.project_id
+            or proof.journey_id != item.journey_binding.get("journey_id")
+            or proof.change_set_id != item.change_set_id or proof.pr_number != item.pr_number
+            or proof.branch != branch or proof.previous_commit != current
+            or proof.candidate_commit != candidate or proof.current_main_sha != pr.base_sha):
+            raise PreviewPromotionBlocked("preview_ref_drift")
+        comparison = github.compare_commits(current, candidate)
+        if (comparison.get("status") != "ahead" or comparison.get("behind_by") != 0
+            or type(comparison.get("ahead_by")) is not int
+            or not 1 <= comparison["ahead_by"] <= policy.max_ahead_commits):
+            raise PreviewPromotionBlocked("recovered_preview_ref_not_bounded_fast_forward")
+        expected = current
+        recovered = True
+        audit("preview.promotion_recovery_intent", {
+            "run_id": item.run_id, "journey_id": proof.journey_id,
+            "change_set_id": item.change_set_id, "pr_number": item.pr_number,
+            "branch": branch, "previous_sha": expected, "candidate_commit": candidate,
+            "release_authorized": False, "new_browser_evidence_required": True,
+        })
     check_epoch()
     final = _verify_candidate(github, item, policy)
     if final.base_sha != pr.base_sha:
         raise PreviewPromotionBlocked("candidate_base_drift")
+    if github.get_ci_state(item.pr_number) is not CIState.SUCCESS:
+        raise PreviewPromotionBlocked("candidate_ci_changed")
     if _vercel_quota_blocked(github.get_commit_statuses(candidate)):
         raise PreviewPromotionBlocked("vercel_quota_blocked")
     # GitHub checks/quality were observed before the first write; no model
     # invocation, Vercel API token or GitHub production-branch update occurs.
     github.fast_forward_preview_ref_cas(
-        branch=branch, expected_sha=pr.base_sha, candidate_sha=candidate,
+        branch=branch, expected_sha=expected, candidate_sha=candidate,
     )
     if github.get_branch_sha(branch) != candidate:
         raise PreviewPromotionBlocked("preview_ref_postwrite_mismatch")
@@ -238,6 +263,7 @@ def promote_preview_candidate(
         raise PreviewPromotionBlocked("candidate_base_drift")
     audit("preview.promotion_completed", {
         "candidate_commit": candidate, "pr_number": item.pr_number,
-        "branch": branch, "previous_sha": pr.base_sha,
+        "branch": branch, "previous_sha": expected,
+        "recovered_preview_ref": recovered,
     })
     return {"status": "promoted", "branch": branch}

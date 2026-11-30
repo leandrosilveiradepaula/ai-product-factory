@@ -14,6 +14,7 @@ from .supabase_server import resolve_supabase_server_config
 from .followup_execution_epoch import run_followup_epoch
 from .followup_active_project_query import active_project_followup_query
 from .candidate_pr_receipt import validate_create_pr_candidate
+from .recovered_preview_ref import RecoveredPreviewRef, read_recovered_preview_ref
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class PreviewFollowupItem:
     journey_binding: dict | None = None
     request_id: str | None = None
     project_name: str | None = None
+    recovered_preview_ref: RecoveredPreviewRef | None = None
 
 
 class SupabasePreviewFollowupQueue:
@@ -135,7 +137,7 @@ class SupabasePreviewFollowupQueue:
             raise RuntimeError("quality gate evidence does not match preview candidate")
 
         project=projects[0]
-        journey_binding=None; request_id=None
+        journey_binding=None; request_id=None; recovered_preview_ref=None
         journey_id=(run.get("journey_id") or (run.get("metadata") or {}).get("journey_id"))
         if journey_id is not None:
             journeys=self._get("factory_journeys?select=id,project_id,request_id,binding,execution_generation,state"
@@ -148,6 +150,14 @@ class SupabasePreviewFollowupQueue:
             journey_binding=journey.get("binding"); request_id=journey.get("request_id")
             if not isinstance(journey_binding,dict) or not isinstance(request_id,str):
                 raise RuntimeError("Preview journey binding unavailable")
+            # Only an executing, transactionally recovered V2 journey may
+            # advance a formerly verified Preview ref. Read-only; no requeue.
+            if journey.get("state") == "executing":
+                recovered_preview_ref=read_recovered_preview_ref(
+                    read=self._get,run_id=run_id,task_id=task_id,project_id=project_id,
+                    journey_id=str(journey_id),binding=journey_binding,
+                    metadata=run.get("metadata") or {},pr_number=pr_number,
+                    candidate_commit=candidate)
         return PreviewFollowupItem(
             run_id=run_id,project_id=project_id,project_key=str(project["project_key"]),repository=str(project["repository"]),
             manifest=project.get("manifest") or {},issue_number=issue_number,branch=branch,pr_number=pr_number,candidate_commit=candidate,
@@ -157,4 +167,5 @@ class SupabasePreviewFollowupQueue:
             require_execution_generation=require_execution_generation,
             change_set_id=str((run.get("metadata") or {}).get("change_set_id") or "") or None,
             journey_binding=journey_binding,request_id=request_id,
+            recovered_preview_ref=recovered_preview_ref,
         )

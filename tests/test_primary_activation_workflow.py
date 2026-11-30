@@ -49,6 +49,18 @@ class PrimaryActivationWorkflowTests(unittest.TestCase):
         self.assertIn("require_primary_cost_capacity",source)
         self.assertIn('os.getenv("FACTORY_PRIMARY_MODEL_ENABLED")!="true"',source)
 
+    def test_empty_manual_or_vps_wake_cannot_enter_paid_product_stage(self):
+        workflow=WF.read_text()
+        product=workflow.split("\n  product-stage:\n",1)[1].split("\n  change-set-integration:\n",1)[0]
+        for step in ("Record run-linked Product Stage readiness without paid model calls",
+                     "Process at most one product-stage run"):
+            block=product.split("      - name: "+step,1)[1].split("      - name:",1)[0]
+            guard=next(line for line in block.splitlines() if line.strip().startswith("if:"))
+            self.assertIn("needs.schedule-probe.outputs.product_work == 'true'",guard)
+            self.assertNotIn("github.event_name == 'workflow_dispatch'",guard)
+        self.assertIn("steps.product_readiness_evidence.outputs.ready == 'true'",product)
+        self.assertIn("steps.readiness.outputs.primary_model == 'true'",product)
+
     def test_never_introduce_runtime_merge_or_paid_probe(self):
         workflow=WF.read_text()
         self.assertNotIn("gh pr merge",workflow)

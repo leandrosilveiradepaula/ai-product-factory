@@ -1,0 +1,78 @@
+from copy import deepcopy
+import unittest
+from ai_product_factory.recovered_preview_ref import read_recovered_preview_ref
+
+
+class RecoveredPreviewReceiptTests(unittest.TestCase):
+    def fixture(self):
+        run="1c3e25a6-db54-4eb2-a72c-8f2c0c6e8f78"
+        project="19f0f200-3777-46c6-969a-acf0d3426ff1"
+        task="e30ee0cb-0be3-4ddc-a10e-d653d25fa266"
+        journey="c43e7781-7cb9-49fd-8459-cc358880df0a"
+        cs="13d7646f-ba42-4318-8f3c-2d643f00887d"
+        at="2026-11-30T16:31:36.727983+00:00"
+        old="a"*40; new="b"*40; main="c"*40
+        branch="preview/journey-"+journey[:8]+"-"+cs
+        opts=dict(run_id=run,task_id=task,project_id=project,journey_id=journey,
+            candidate_commit=new,pr_number=8,binding=dict(journey_id=journey,project_id=project,
+              preview_branch_prefix="preview/journey-"+journey[:8],preview_base_ref="main",release_base_ref="main"),
+            metadata=dict(source="change-set",change_set_id=cs,journey_candidate_recovery_v2=dict(
+              journey_id=journey,previous_commit=old,candidate_commit=new,at=at,
+              release_authorized=False,new_browser_evidence_required=True)))
+        superseded=dict(run_id=run,project_id=project,task_id=task,actor_type="system",
+            actor_ref="blocked-candidate-reconciler",event_type="journey.preview_candidate.superseded",created_at=at,
+            payload=dict(journey_id=journey,previous_commit=old,candidate_commit=new,
+              current_main_sha=main,release_authorized=False,old_evidence_preserved=True,new_browser_evidence_required=True))
+        promotion=dict(run_id=run,project_id=None,task_id=None,actor_type="factory",
+            actor_ref="preview-followup",event_type="preview.promotion_completed",created_at="2026-11-30T10:29:04+00:00",
+            payload=dict(branch=branch,candidate_commit=old,pr_number=8))
+        return opts,superseded,promotion
+
+    def invoke(self,opts,superseded,promotion):
+        calls=[]
+        def read(path):
+            calls.append(path)
+            self.assertIn("run_id=eq."+opts["run_id"],path)
+            self.assertIn("limit=1",path)
+            return [superseded] if "journey.preview_candidate.superseded" in path else [promotion]
+        return read_recovered_preview_ref(read=read,**opts),calls
+
+    def test_real_receipt_shape_allows_exact_historical_ref(self):
+        opts,s,p=self.fixture()
+        result,calls=self.invoke(opts,s,p)
+        self.assertIsNotNone(result)
+        self.assertEqual(result.previous_commit,"a"*40)
+        self.assertEqual(result.branch,p["payload"]["branch"])
+        self.assertEqual(len(calls),2)
+
+    def test_no_receipt_no_queries(self):
+        opts,s,p=self.fixture()
+        opts["metadata"].pop("journey_candidate_recovery_v2")
+        result,calls=self.invoke(opts,s,p)
+        self.assertIsNone(result);self.assertEqual(calls,[])
+
+    def test_rejects_cross_run_stale_or_malformed_evidence(self):
+        changes=[
+            lambda o,s,p:s.update(run_id="other"),
+            lambda o,s,p:s.update(project_id="other"),
+            lambda o,s,p:s.update(task_id="other"),
+            lambda o,s,p:s.update(actor_ref="other"),
+            lambda o,s,p:s["payload"].update(journey_id="other"),
+            lambda o,s,p:s["payload"].update(candidate_commit="d"*40),
+            lambda o,s,p:s["payload"].update(release_authorized=True),
+            lambda o,s,p:s["payload"].update(new_browser_evidence_required=False),
+            lambda o,s,p:p.update(run_id="other"),
+            lambda o,s,p:p.update(project_id="other"),
+            lambda o,s,p:p.update(actor_type="user"),
+            lambda o,s,p:p["payload"].update(branch="preview/other"),
+            lambda o,s,p:p["payload"].update(pr_number=9),
+            lambda o,s,p:p["payload"].update(candidate_commit="d"*40),
+            lambda o,s,p:p.update(created_at=s["created_at"]),
+            lambda o,s,p:o["metadata"]["journey_candidate_recovery_v2"].update(at="bad"),
+            lambda o,s,p:o["metadata"]["journey_candidate_recovery_v2"].update(release_authorized=True),
+            lambda o,s,p:o["binding"].update(preview_branch_prefix="preview/other"),
+        ]
+        for mutate in changes:
+            with self.subTest(mutate=mutate):
+                opts,s,p=self.fixture();mutate(opts,s,p)
+                self.assertIsNone(self.invoke(opts,s,p)[0])
