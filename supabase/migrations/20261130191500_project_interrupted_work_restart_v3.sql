@@ -133,7 +133,7 @@ begin
      and jsonb_typeof(prior.metadata->'stage_evidence')='object'
      and prior.metadata#>>'{stage_evidence,planning,status}'='failed'
      and prior.metadata#>'{stage_evidence,planning,output}'='{}'::jsonb
-     and (prior.metadata->'stage_evidence'-'planning')='{}'::jsonb then
+     and ((prior.metadata->'stage_evidence')-'planning')='{}'::jsonb then
    retry_event:='journey.planning.checkpoint_requeued';
   end if;
   if retry_event is null or exists(select 1 from public.factory_audit_events e where e.run_id=prior.id and e.event_type=retry_event)
