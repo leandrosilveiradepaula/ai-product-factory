@@ -984,7 +984,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
  .homeProjectGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:860px){
- .consoleShell{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+ /* Preserve the device safe area without reserving space for an overlay. */
+ .consoleShell{grid-template-rows:auto auto minmax(0,1fr);align-content:start;padding-bottom:env(safe-area-inset-bottom)}
  .sidebar{position:relative;height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:8px 14px}
  .brandBlock{padding:5px 0;min-height:46px}
  .brandMark{flex:0 0 32px}
@@ -1001,7 +1002,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
  .topbar.hasAttention .topbarMeta{width:100%}
  .topbarAttention{width:100%;justify-content:center}
  .main{padding:20px 16px 40px}
- .mobileQuickNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:60;padding:7px 9px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #3a4557;background:#171e29;box-shadow:0 -6px 18px rgba(0,0,0,.28)}
+ .mobileQuickNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:static;padding:7px 9px 8px;border-bottom:1px solid #3a4557;background:#171e29}
  .mobileQuickLink{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:50px;padding:8px 5px;border-radius:8px;color:#c1cbd9;font-size:13px;font-weight:650}
  .mobileQuickLink span{font-size:18px;line-height:1}
  .mobileQuickLink.active{background:#273b5d;color:#f0f5ff;box-shadow:inset 0 0 0 1px #527bb7}
