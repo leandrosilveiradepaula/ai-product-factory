@@ -706,10 +706,57 @@ def verify_b4_critical_journeys(*, e2e: VerifiedGreenfieldE2E,
             and project.get("repository") == e2e.candidate_repository
             and isinstance(release, dict)
             and manifest.get("reported_stage") == "operations"
-            and release.get("run_id") == rid
-            and release.get("merge_sha") == merge_sha
+            and _identity(release.get("run_id"))
+            and _sha(release.get("merge_sha"))
             and release.get("source") == "observed_human_merge",
             "b4_operations_project_observation_missing")
+    latest_rid = release["run_id"]
+    latest_merge = release["merge_sha"]
+    if latest_rid == rid:
+        require(latest_merge == merge_sha, "b4_operations_project_observation_missing")
+    else:
+        # A legitimate subsequent release advances the project pointer; it
+        # must never erase the independent witness of the earlier journey.
+        # Independently join the new pointer to the same project's immutable
+        # completed change set, run, released report, audit and operations.
+        require(latest_merge != merge_sha, "b4_subsequent_release_identity_invalid")
+        latest_run = _one(control_plane_get, "factory_runs",
+            "id,status,candidate_commit,task_id&id=eq." + quote(latest_rid, safe="") + "&limit=2")
+        latest_cs = _one(control_plane_get, "factory_change_sets",
+            "id,project_id,release_run_id,status,root_task_id,candidate_commit,metadata"
+            "&release_run_id=eq." + quote(latest_rid, safe="") + "&limit=2")
+        latest_report = _one(control_plane_get, "factory_release_reports",
+            "id,project_id,run_id,status,candidate_commit,report"
+            "&run_id=eq." + quote(latest_rid, safe="") + "&limit=2")
+        latest_receipt = (latest_cs.get("metadata") or {}).get("release")
+        latest_facts = latest_report.get("report")
+        latest_candidate = latest_cs.get("candidate_commit")
+        require(latest_run.get("id") == latest_rid and latest_run.get("status") == "merged"
+                and latest_run.get("candidate_commit") == latest_merge
+                and _identity(latest_run.get("task_id"))
+                and latest_cs.get("project_id") == pid
+                and latest_cs.get("release_run_id") == latest_rid
+                and latest_cs.get("root_task_id") == latest_run["task_id"]
+                and latest_cs.get("status") == "completed"
+                and _sha(latest_candidate) and latest_candidate != latest_merge
+                and isinstance(latest_receipt, dict) and latest_receipt.get("observed") is True
+                and latest_receipt.get("run_id") == latest_rid
+                and latest_receipt.get("merge_sha") == latest_merge
+                and latest_report.get("project_id") == pid
+                and latest_report.get("run_id") == latest_rid
+                and latest_report.get("candidate_commit") == latest_candidate
+                and latest_report.get("status") == "released"
+                and isinstance(latest_facts, dict)
+                and latest_facts.get("merge_sha") == latest_merge
+                and latest_facts.get("released_by") == "observed_manual_merge",
+                "b4_subsequent_release_not_verified")
+        latest_audit = _rows(control_plane_get, "factory_audit_events",
+            "id,event_type,payload&run_id=eq." + quote(latest_rid, safe="")
+            + "&order=created_at.desc&limit=70", max_rows=70)
+        require(any(a.get("event_type") == "release.human_merge_observed"
+                    and isinstance(a.get("payload"), dict)
+                    and a["payload"].get("merge_sha") == latest_merge
+                    for a in latest_audit), "b4_subsequent_release_audit_missing")
     audit = _rows(control_plane_get, "factory_audit_events",
         "id,event_type,payload"
         "&run_id=eq." + quote(rid, safe="")
@@ -718,19 +765,26 @@ def verify_b4_critical_journeys(*, e2e: VerifiedGreenfieldE2E,
                 and isinstance(a.get("payload"), dict)
                 and a["payload"].get("merge_sha") == merge_sha
                 for a in audit), "b4_release_human_audit_missing")
-    operations = _rows(control_plane_get, "factory_project_state_snapshots",
-        "id,project_id,run_id,observed_stage,evidence,source_status"
-        "&project_id=eq." + quote(pid, safe="")
-        + "&run_id=eq." + quote(rid, safe="")
-        + "&observed_stage=eq.operations&order=created_at.desc&limit=25", max_rows=25)
-    require(any(s.get("project_id") == pid
-                and s.get("run_id") == rid
-                and s.get("observed_stage") == "operations"
-                and isinstance(s.get("evidence"), list)
-                and {"type": "human_release", "merge_sha": merge_sha} in s["evidence"]
-                and isinstance(s.get("source_status"), dict)
-                and s["source_status"].get("release") == "merged"
-                for s in operations), "b4_independent_operations_snapshot_missing")
+    def operations_snapshot(run_id, sha):
+        rows = _rows(control_plane_get, "factory_project_state_snapshots",
+            "id,project_id,run_id,observed_stage,evidence,source_status,created_at"
+            "&project_id=eq." + quote(pid, safe="")
+            + "&run_id=eq." + quote(run_id, safe="")
+            + "&observed_stage=eq.operations&order=created_at.desc&limit=25", max_rows=25)
+        valid = [s for s in rows if s.get("project_id") == pid
+                 and s.get("run_id") == run_id
+                 and s.get("observed_stage") == "operations"
+                 and isinstance(s.get("evidence"), list)
+                 and {"type": "human_release", "merge_sha": sha} in s["evidence"]
+                 and isinstance(s.get("source_status"), dict)
+                 and s["source_status"].get("release") == "merged"]
+        require(bool(valid), "b4_independent_operations_snapshot_missing")
+        return valid[0]
+    historical_operations = operations_snapshot(rid, merge_sha)
+    if latest_rid != rid:
+        latest_operations = operations_snapshot(latest_rid, latest_merge)
+        require(_recorded_at(latest_operations) > _recorded_at(historical_operations),
+                "b4_subsequent_operations_not_newer")
     return VerifiedCriterionEvidence(
         domain="functional_completeness", criterion="critical_journeys",
         repository=e2e.repository, assessed_commit=e2e.assessed_commit,
@@ -747,6 +801,8 @@ def verify_b4_critical_journeys(*, e2e: VerifiedGreenfieldE2E,
             "assessed_commit": e2e.assessed_commit,
             "greenfield_project_id": pid, "greenfield_run_id": rid,
             "greenfield_candidate_commit": orig, "human_merge_sha": merge_sha,
+            "current_release_run_id": latest_rid, "current_release_merge_sha": latest_merge,
+            "historical_journey_preserved": latest_rid != rid,
             "original_crm_traceability_source": crm_traceability.source,
             "critical_e2e_verified": True,
             "human_release_observed": True, "operations_observed": True,

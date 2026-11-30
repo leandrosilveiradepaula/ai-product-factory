@@ -23,6 +23,8 @@ REPOSITORY = "leandrosilveiradepaula/ai-product-factory"
 OWNER_WORKFLOW = ".github/workflows/autonomous-runner.yml"
 REQUIRED_JOBS = frozenset({"schedule-probe", "alerts"})
 SOURCE_FILES = frozenset({
+    ".github/workflows/autonomous-runner.yml",
+    "src/ai_product_factory/schedule_probe.py",
     "docs/OPERATIONS.md", "docs/RELEASE_AUTONOMY.md",
     "src/ai_product_factory/runtime_cli.py",
     "src/ai_product_factory/operational_alerts.py",

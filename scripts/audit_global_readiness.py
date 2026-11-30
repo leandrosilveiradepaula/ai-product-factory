@@ -49,6 +49,19 @@ def resolve_observer_event(event: object, repository: str) -> tuple[str,int,str]
         sha,run_id = validate_event(event,repository)
         return sha,run_id,"validate"
     repo = event["repository"]
+    if run.get("name") == "Control Plane OIDC preflight":
+        if (run.get("path") != ".github/workflows/control-plane-oidc-preflight.yml"
+                or run.get("event") not in ("schedule","workflow_dispatch")
+                or run.get("status") != "completed" or run.get("conclusion") != "success"
+                or run.get("run_attempt") != 1
+                or repo.get("full_name") != repository or repo.get("default_branch") != "main"
+                or (run.get("repository") or {}).get("full_name") != repository
+                or run.get("head_branch") != "main"
+                or not isinstance(run.get("head_sha"),str)
+                or SHA.fullmatch(run["head_sha"]) is None
+                or type(run.get("id")) is not int or run["id"]<=0):
+            raise ValueError("not an approved exact-HEAD certification refresh event")
+        return run["head_sha"],run["id"],"certification_refresh"
     if (run.get("name") != "Authenticated Console visual evidence"
             or run.get("event") not in ("push", "workflow_dispatch")
             or run.get("status") != "completed"
@@ -86,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         token = resolve_github_token(repository)
         gh_get = lambda path: github_read(token,path)
         validation_run_id = source_run_id
-        if source_workflow == "visual":
+        if source_workflow in ("visual","certification_refresh"):
             phase = "validation_identity"
             validation_run_id = find_current_validation_run(
                 repository=repository,sha=sha,
@@ -101,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             visual_trigger_run_id=source_run_id if source_workflow == "visual" else None,
         )
         output = report
-        output["observation_trigger"] = "visual_completed" if source_workflow == "visual" else "ci_completed"
+        output["observation_trigger"] = {"visual":"visual_completed","certification_refresh":"certification_refresh"}.get(source_workflow,"ci_completed")
         output["source_workflow_run_id"] = source_run_id
         output["status"] = "observed"
         output["product_ready"] = report["global_readiness"]["product_ready"]
