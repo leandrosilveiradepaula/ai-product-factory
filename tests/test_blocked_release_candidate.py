@@ -258,5 +258,63 @@ class CommitCITests(unittest.TestCase):
             exact_sha_ci_state(g,NEXT)
 
 
+
+
+class JourneyRecoveryTests(unittest.TestCase):
+    def fixture(self):
+        f=Fixture()
+        journey="55555555-5555-5555-5555-555555555555"
+        source="c"*40
+        main="d"*40
+        branch="factory/journey-"+journey
+        f.rows["factory_runs"][0].update(journey_id=journey,branch_name=branch)
+        cs=f.rows["factory_change_sets"][0]
+        cs.update(journey_id=journey,source_commit=source,branch_name=branch)
+        cs["metadata"]["integration_release_request"]["branch"]=branch
+        f.gh.pr.head_ref=branch
+        f.gh.pr.base_sha=main
+        f.rows["factory_journeys"]=[dict(id=journey,project_id=PROJECT,request_id=TASK,
+          state="preview_verified",execution_generation=1,policy_digest="e"*64,
+          binding_version=2,source_commit=source,candidate_commit=PREV,
+          preview_merge_sha=None,production_release_sha=None,
+          binding=dict(journey_id=journey,project_id=PROJECT,request_id=TASK,
+                       source_commit=source,repository=REPO,policy_digest="e"*64,
+                       execution_generation=1,integration_branch=branch,
+                       preview_base_ref="main",release_base_ref="main"))]
+        f.rows["factory_project_execution_controls"]=[dict(project_id=PROJECT,state="running",generation=1,version=1)]
+        f.gh.get_branch_sha=lambda ref: main if ref=="main" else NEXT if ref==branch else None
+        def compare(old,new):
+            assert new==NEXT and old in (PREV,main)
+            return deepcopy(f.gh.comparison)
+        f.gh.compare_commits=compare
+        f.store.receipt.update(journey_id=journey,journey_state="executing",new_browser_evidence_required=True)
+        return f
+
+    def test_same_journey_recovery_requires_current_main_and_new_browser(self):
+        f=self.fixture()
+        out=f.run()
+        self.assertEqual(out["journey_state"],"executing")
+        name,args=f.store.calls[0]
+        self.assertEqual(name,"factory_reconcile_policy_blocked_journey_v2")
+        evidence=args["p_verified_evidence"]
+        self.assertEqual(evidence["current_main_sha"],"d"*40)
+        self.assertTrue(evidence["new_browser_evidence_required"])
+        self.assertFalse(evidence["release_authorized"])
+
+    def test_cross_journey_paused_released_or_stale_main_is_denied(self):
+        for mutate in [
+            lambda f:f.rows["factory_runs"][0].update(journey_id=PROJECT),
+            lambda f:f.rows["factory_journeys"][0].update(state="awaiting_release"),
+            lambda f:f.rows["factory_journeys"][0].update(production_release_sha=NEXT),
+            lambda f:f.rows["factory_journeys"][0].update(candidate_commit=NEXT),
+            lambda f:f.rows["factory_project_execution_controls"][0].update(state="paused"),
+            lambda f:f.rows["factory_project_execution_controls"][0].update(generation=2),
+            lambda f:setattr(f.gh.pr,"base_sha",PREV),
+            lambda f:f.gh.comparison.update(behind_by=1),
+        ]:
+            f=self.fixture();mutate(f)
+            with self.assertRaises(BlockedCandidateRecoveryDenied): f.run()
+            self.assertEqual(f.store.calls,[])
+
 if __name__=="__main__":
     unittest.main()

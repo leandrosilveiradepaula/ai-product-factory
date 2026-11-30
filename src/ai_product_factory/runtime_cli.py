@@ -962,7 +962,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
  try:
   try:_assert_project_followup(item)
   except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
-  verified=VerifiedPreviewCoordinator().execute(run_id=item.run_id,request=request,deployment_adapter=deployment,browser_adapter=browser,evidence_recorder=BrowserEvidenceRecorder(store))
+  verified=VerifiedPreviewCoordinator().execute(run_id=item.run_id,request=request,deployment_adapter=deployment,browser_adapter=browser,evidence_recorder=BrowserEvidenceRecorder(store,candidate_commit=item.candidate_commit))
  except TimeoutError as exc:
   if project_cfg.mode!="github" or "not discoverable for the candidate commit" not in str(exc):
    raise
