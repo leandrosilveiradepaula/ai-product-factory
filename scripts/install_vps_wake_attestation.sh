@@ -2,15 +2,16 @@
 # Run as root on the existing Factory VPS only, after human merge.
 set -euo pipefail
 umask 077
-if [ "$(id -u)" -ne 0 ] || [ "$#" -ne 1 ]; then
-    echo "Usage: bash scripts/install_vps_wake_attestation.sh <exact-reviewed-main-sha>" >&2
+if [ "$(id -u)" -ne 0 ] || [ "$#" -ne 2 ]; then
+    echo "Usage: bash scripts/install_vps_wake_attestation.sh <existing-worker-repository> <exact-reviewed-main-sha>" >&2
     exit 2
 fi
-sha="$1"
+repo="$1"
+sha="$2"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-repo="$(cd "$(dirname "$0")/.." && pwd)"
+test "$repo" = /opt/ai-product-factory/worker
 git -C "$repo" cat-file -e "$sha^{commit}"
-test "$(git -C "$repo" rev-parse HEAD)" = "$sha"
+test "$(git -C "$repo" rev-parse refs/remotes/origin/main)" = "$sha"
 test "$(systemctl show ai-product-factory-vps-wake.timer -p UnitFileState --value)" = enabled
 test "$(systemctl show ai-product-factory-vps-wake.service -p User --value)" = factory-wake
 test "$(systemctl show ai-product-factory-vps-wake.service -p WorkingDirectory --value)" = /opt/ai-product-factory

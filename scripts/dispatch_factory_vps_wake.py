@@ -143,14 +143,17 @@ def attested_dispatch(token, *, env=None, opener=urllib.request.urlopen):
     env=os.environ if env is None else env
     now=int(time.time())
     if env.get("TRIGGER_UNIT")!=TIMER:
-        return {"result":"manual_or_unidentified_trigger","attested":False}
+        return {"result":dispatch(token=token,opener=opener),"attested":False,
+                "reason":"manual_or_unidentified_trigger"}
     trigger=env.get("TRIGGER_TIMER_REALTIME_USEC","")
     invocation=env.get("INVOCATION_ID","")
     if not trigger.isdecimal() or not re.fullmatch(r"[0-9a-f]{32}",invocation):
-        return {"result":"timer_identity_unavailable","attested":False}
+        return {"result":dispatch(token=token,opener=opener),"attested":False,
+                "reason":"timer_identity_unavailable"}
     trigger_usec=int(trigger)
     if not 0<=now-trigger_usec//1_000_000<=120:
-        return {"result":"timer_identity_stale","attested":False}
+        return {"result":dispatch(token=token,opener=opener),"attested":False,
+                "reason":"timer_identity_stale"}
     credential=Path(env["CREDENTIALS_DIRECTORY"])/CREDENTIAL
     state=Path(env["STATE_DIRECTORY"])/RECEIPT_STATE
     rid=None

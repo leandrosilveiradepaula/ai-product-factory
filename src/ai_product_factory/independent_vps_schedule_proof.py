@@ -35,6 +35,7 @@ BOUND_FILES = frozenset({
     "deploy/systemd/ai-product-factory-vps-wake.service", "docs/VPS_SCHEDULER.md",
     PREFLIGHT, "scripts/verify_vps_wake_receipt.py",
     "src/ai_product_factory/independent_vps_schedule_proof.py",
+    "scripts/install_vps_wake_attestation.sh",
 })
 FIELDS = frozenset({"version","repository","workflow","timer","invocation_id",
                     "trigger_usec","issued_at","run_id","source_sha","signer_blob"})
@@ -42,6 +43,8 @@ REQUIRED_STEPS = {
     "schedule-probe": {"Recover expired leases in the shared scheduler runner",
                        "Probe durable work queues without side effects"},
     "alerts": {"Evaluate and publish operational alerts"},
+    "preflight": {"Verify fail-closed Control Plane read", "Verify signed exact VPS timer receipt",
+                  "Preserve signed VPS scheduler proof"},
 }
 
 
@@ -136,7 +139,7 @@ def verify_jobs(run, github_get, required_jobs):
     prefix="/repos/"+REPOSITORY
     data=github_get(prefix+"/actions/runs/"+str(run["id"])+"/jobs?per_page=100")
     jobs=data.get("jobs") if isinstance(data,dict) else None
-    require(isinstance(jobs,list) and type(data.get("total_count")) is int
+    require(isinstance(jobs,list) and isinstance(data,dict) and type(data.get("total_count")) is int
             and 0<len(jobs)==data["total_count"]<=100,"vps_source_jobs_invalid")
     for name in required_jobs:
         rows=[j for j in jobs if isinstance(j,dict) and j.get("name")==name]
@@ -221,6 +224,8 @@ def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
             require(len(matching)==1 and type(matching[0].get("id")) is int
                     and 0<matching[0]["id"] and type(matching[0].get("size_in_bytes")) is int
                     and 100<=matching[0]["size_in_bytes"]<=65536,"vps_artifact_missing")
+            require(isinstance(data,dict) and data.get("total_count")==len(arts),
+                    "vps_artifact_inventory_incomplete")
             envelope=artifact_reader(matching[0]["id"])
             p=verify_signature(envelope,public_key)
             require(p["signer_blob"]==blobs[SIGNER][0]

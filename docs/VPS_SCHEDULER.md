@@ -97,7 +97,8 @@ run ID and SHA. No manual wake or historical unsigned dispatch substitutes.
 The 19-item certificate still requires every other proof and a human release.
 
 The administrator must enroll the dedicated key once using
-scripts/install_vps_wake_attestation.sh after human merge. The installer
+scripts/install_vps_wake_attestation.sh /opt/ai-product-factory/worker <exact-main-sha>
+after human merge and fetch of origin/main (without changing the worker checkout). The installer
 does not print the private key or token. Set the GitHub repository Actions
 variable FACTORY_VPS_WAKE_ATTESTATION_PUBLIC_KEY to the printed public DER
 base64, at repository Settings / Secrets and variables / Actions / Variables.

@@ -1938,7 +1938,7 @@ jobs:
       # Source verification needs the existing broker's read-only PostgREST
       # token. It runs only on successful exact-SHA main validation.
       - uses: ./.github/actions/control-plane-oidc
-      - name: Admit delayed certification only after genuine native schedule
+      - name: Admit delayed certification only after independently verified automatic schedule
         id: refresh_admission
         if: ${{ github.event.workflow_run.name == 'Control Plane OIDC preflight' }}
         run: python scripts/admit_readiness_refresh.py
