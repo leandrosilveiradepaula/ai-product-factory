@@ -248,6 +248,7 @@ jobs:
     env:
       PYTHONPATH: src
       GITHUB_EVENT_NAME: ${{ github.event_name }}
+      FACTORY_VPS_WAKE: ${{ github.event_name == 'workflow_dispatch' && inputs.vps_wake == true && 'true' || 'false' }}
       FACTORY_GITHUB_ALERTS_ENABLED: "true"
       FACTORY_ALERTS_GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -1925,6 +1926,7 @@ jobs:
       # This token never goes to checkout, browser or generated application code.
       FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
       AUTHENTICATED_CONSOLE_RUN_ID: ${{ github.event.workflow_run.name == 'Authenticated Console visual evidence' && github.event.workflow_run.id || '' }}
+      FACTORY_VPS_WAKE_ATTESTATION_PUBLIC_KEY: ${{ vars.FACTORY_VPS_WAKE_ATTESTATION_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

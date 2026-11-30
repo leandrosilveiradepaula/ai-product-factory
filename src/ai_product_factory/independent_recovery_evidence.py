@@ -16,6 +16,7 @@ from .product_readiness_certification import VerifiedCriterionEvidence
 from .independent_native_schedule_proof import (
     NativeScheduleProofBlocked, select_native_schedule_proof,
 )
+from .independent_vps_schedule_proof import select_vps_schedule_proof, PUBLIC_KEY
 
 REPOSITORY = "leandrosilveiradepaula/ai-product-factory"
 OWNER_WORKFLOW = ".github/workflows/autonomous-runner.yml"
@@ -89,7 +90,8 @@ def _upstream(event: Mapping[str, object], assessed_commit: str) -> int:
 def verify_recovery_alerting(*, repository: str, assessed_commit: str,
                              github_get: Callable[[str], object],
                              environment: Mapping[str, str] | None = None,
-                             event_payload: Mapping[str, object] | None = None) -> VerifiedCriterionEvidence:
+                             event_payload: Mapping[str, object] | None = None,
+                             control_plane_get=None) -> VerifiedCriterionEvidence:
     env = os.environ if environment is None else environment
     _require(repository == REPOSITORY and isinstance(assessed_commit, str)
              and SHA.fullmatch(assessed_commit) is not None,
@@ -133,7 +135,14 @@ def verify_recovery_alerting(*, repository: str, assessed_commit: str,
             required_jobs=REQUIRED_JOBS,
         )
     except NativeScheduleProofBlocked as exc:
-        raise RecoveryEvidenceBlocked(str(exc)) from exc
+        if str(exc)!="no_matching_native_schedule_proof" or not env.get(PUBLIC_KEY):
+            raise RecoveryEvidenceBlocked(str(exc)) from exc
+        try:
+            source_proof=select_vps_schedule_proof(repository=repository,assessed_commit=assessed_commit,
+                github_get=github_get,source_files=SOURCE_FILES,required_jobs=REQUIRED_JOBS,
+                control_plane_get=control_plane_get,environment=env)
+        except NativeScheduleProofBlocked as failure:
+            raise RecoveryEvidenceBlocked(str(failure)) from failure
     source_run_id = source_proof.run_id
     source_sha = source_proof.source_sha
     source_blobs = source_proof.source_blobs
@@ -146,10 +155,12 @@ def verify_recovery_alerting(*, repository: str, assessed_commit: str,
         domain="observability_operations", criterion="recovery_alerting",
         repository=repository, assessed_commit=assessed_commit,
         verification_state="executed",
-        source="github-native-schedule-recovery-alerts:" + str(source_run_id),
+        source=("github-native-schedule-recovery-alerts:" if source_proof.source_kind=="github_native"
+                else "vps-systemd-attested-recovery:") + str(source_run_id),
         evidence=("https://github.com/" + repository + "/actions/runs/"
                   + str(current_id) + "#sha=" + assessed_commit,),
-        retained_receipt={"source_run_id": source_run_id,
+        retained_receipt={**({"source_kind":source_proof.source_kind,"attestation":source_proof.attestation}
+                              if source_proof.attestation is not None else {}),"source_run_id": source_run_id,
                           "source_sha": source_sha,
                           "source_jobs": sorted(REQUIRED_JOBS),
                           "upstream_validate_run_id": upstream_id,

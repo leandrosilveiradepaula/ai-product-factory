@@ -140,6 +140,7 @@ def read_verified_artifact_json(*, repository: str, artifact_id: int, token: str
         "block1-b3-live-state-witness.json",
         "block1-b3-real-states-witness.json",
         "block1-b3-wcag-accessibility-witness.json",
+        "factory-vps-wake-proof.json",
     }:
         raise ConsoleFullSurfaceEvidenceBlocked("b3_artifact_file_unapproved")
     request = urllib.request.Request(

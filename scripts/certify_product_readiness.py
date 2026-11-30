@@ -488,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
             recovery_proof = verify_recovery_alerting(
                 repository=args.repository, assessed_commit=args.assessed_commit,
                 github_get=github_get, event_payload=verified_ci_event,
+                control_plane_get=SupabaseAdmissionReader()._get,
             )
     operations_proof = None
     if args.verify_operations_runbook:
@@ -498,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             operations_proof = verify_operations_runbook(
                 repository=args.repository, assessed_commit=args.assessed_commit,
                 github_get=github_get, event_payload=verified_ci_event,
+                control_plane_get=SupabaseAdmissionReader()._get,
             )
     requirements_proof = None
     if args.verify_requirements_inventory:

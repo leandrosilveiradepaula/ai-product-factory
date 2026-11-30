@@ -266,7 +266,7 @@ def build_verified_baseline(*, repository: str, sha: str, github_get,
         try:
             recovery_proof = verify_recovery_alerting_fn(
                 repository=repository, assessed_commit=sha, github_get=github_get,
-                event_payload=verified_ci_event,
+                event_payload=verified_ci_event,control_plane_get=control_plane_get,
             )
         except (RecoveryEvidenceBlocked, ValueError, RuntimeError, OSError,
                 KeyError, TypeError, UnicodeError):
@@ -274,14 +274,14 @@ def build_verified_baseline(*, repository: str, sha: str, github_get,
         if recovery_proof is not None:
             entry = manifest["criteria"]["observability_operations"]["recovery_alerting"]
             entry.update(status="passed", verification_state=recovery_proof.verification_state,
-                         reason="independent source-bound native recovery and alerting reverified",
+                         reason="independent source-bound automatic recovery and alerting reverified",
                          evidence=list(recovery_proof.evidence))
     operations_proof = None
     if verify_operations_runbook:
         try:
             operations_proof = verify_operations_runbook_fn(
                 repository=repository, assessed_commit=sha, github_get=github_get,
-                event_payload=verified_ci_event,
+                event_payload=verified_ci_event,control_plane_get=control_plane_get,
             )
         except (OperationsEvidenceBlocked, ValueError, RuntimeError, OSError,
                 KeyError, TypeError, UnicodeError):
@@ -732,7 +732,8 @@ def main(argv: list[str] | None = None) -> int:
                          if (args.reuse_historical_authenticated_console_evidence
                              or args.verify_complete_console_surface
                              or args.verify_real_journey_blockers
-                             or args.verify_independent_greenfield_e2e) else None)
+                             or args.verify_independent_greenfield_e2e
+                             or args.verify_recovery_alerting or args.verify_operations_runbook) else None)
     artifact_reader = (lambda repository, artifact_id, **kwargs: read_verified_artifact_json(
         repository=repository, artifact_id=artifact_id, token=token, **kwargs
     )) if (args.verify_complete_console_surface or args.verify_live_console_boundaries

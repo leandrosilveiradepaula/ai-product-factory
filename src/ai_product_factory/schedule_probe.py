@@ -99,6 +99,20 @@ class SupabaseScheduleProbe:
             "stale_integration_change_sets": stale,
         }
 
+    @staticmethod
+    def _vps_telemetry_identity() -> dict:
+        if os.environ.get("FACTORY_VPS_WAKE")!="true":
+            return {}
+        rid=os.environ.get("GITHUB_RUN_ID","")
+        sha=os.environ.get("GITHUB_SHA","")
+        attempt=os.environ.get("GITHUB_RUN_ATTEMPT","")
+        if (os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or not rid.isdecimal()
+                or not 0<int(rid)<2**63 or not re.fullmatch(r"[0-9a-f]{40}",sha)
+                or not attempt.isdecimal() or not 0<int(attempt)<100):
+            raise ValueError("vps_telemetry_identity_invalid")
+        return {"github_run_id":int(rid),"github_sha":sha,
+                "github_run_attempt":int(attempt),"github_event_name":"workflow_dispatch"}
+
     def _record_telemetry(self, *, work_detected: bool, work_classes: list[str], queue_diagnostics: dict | None = None) -> bool:
         try:
             self._post(
@@ -111,6 +125,7 @@ class SupabaseScheduleProbe:
                         "work_detected": work_detected,
                         "work_classes": work_classes,
                         "queue_diagnostics": queue_diagnostics or {},
+                        **self._vps_telemetry_identity(),
                     },
                 },
             )
@@ -342,4 +357,6 @@ class SupabaseScheduleProbe:
         ) if record_telemetry else False
         if record_telemetry and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not out["telemetry_recorded"]:
             raise RuntimeError("native scheduler heartbeat could not be persisted")
+        if record_telemetry and os.environ.get("FACTORY_VPS_WAKE") == "true" and not out["telemetry_recorded"]:
+            raise RuntimeError("VPS scheduler heartbeat could not be persisted")
         return out
