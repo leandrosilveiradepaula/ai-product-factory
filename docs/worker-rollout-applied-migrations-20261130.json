@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "repository": "leandrosilveiradepaula/ai-product-factory",
+  "project_ref": "fjplmxfcshhbmzgvyqlm",
+  "applied": [
+    {
+      "path": "supabase/migrations/20261118162404_operator_blocked_work_recovery.sql",
+      "applied_version": "20261118162404",
+      "git_blob": "dbe015cd0f8e94101906c6f1765dbaecbddd1b3e",
+      "source_sha256": "fcd52689b881af84575a7aa8f6c838c15e2c25ef9cb6654da80de16ac5de12d9"
+    },
+    {
+      "path": "supabase/migrations/20261118170616_blocked_recovery_trigger_function_acl.sql",
+      "applied_version": "20261118170616",
+      "git_blob": "ad43c4542bd4ac08c85697e24e2c854d47bf8a51",
+      "source_sha256": "1f0301d6c442700e1d81c3d75bdc10e01e7dc82e376b890282d040d3b2b27d9f"
+    },
+    {
+      "path": "supabase/migrations/20261130191500_project_interrupted_work_restart_v3.sql",
+      "applied_version": "20261130195731",
+      "git_blob": "899d85082ae9bf05807b8fb0ad6006e4b59965b6",
+      "source_sha256": "7f200d0f35eca3dc044a99d59c06237ae39ca1cf75aa4b8262ef08765a71f0dc"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ existing native worker after its latest exact-SHA push CI passed.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,11 @@ VALIDATE_ID = 367143797
 API = "https://api.github.com/repos/" + REPO
 CHECKOUT = Path("/opt/ai-product-factory/worker")
 PIN_FILE = Path("/etc/ai-product-factory/infodive.env")
+MIGRATION_RECEIPTS = Path("/etc/ai-product-factory/worker-rollout-applied-migrations.json")
+CONTROL_PLANE_PROJECT = "fjplmxfcshhbmzgvyqlm"
+MIGRATION_PATH = re.compile(r"supabase/migrations/[0-9]{14}_[a-z0-9_]+\.sql\Z")
+MIGRATION_VERSION = re.compile(r"[0-9]{14}\Z")
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 STATE = Path("/var/lib/ai-product-factory-rollout")
 JOURNAL = STATE / "pending.json"
 PIN = b"FACTORY_SQL_INFODIVE_WORKER_SHA="
@@ -244,19 +250,82 @@ def validate_origin():
             and url.path.rstrip("/").removesuffix(".git") == "/" + REPO, "origin_unverified")
 
 
+def applied_migration_receipts():
+    """Only root-reviewed evidence, never a mutable manifest from the checkout.
+
+    The administrator reconciles the actual production migration history and
+    privileges before enrollment. This does not apply or roll back migrations,
+    obtain database credentials, or infer application from a merged SQL file.
+    """
+    require(MIGRATION_RECEIPTS.exists(), "migration_receipt_missing")
+    info = trusted(MIGRATION_RECEIPTS, private=True)
+    require(0 < info.st_size <= 65536, "migration_receipt_size_invalid")
+    data = json.loads(MIGRATION_RECEIPTS.read_bytes())
+    require(isinstance(data,dict) and set(data)=={"version","repository","project_ref","applied"}
+            and type(data["version"]) is int and data["version"]==1
+            and data["repository"]==REPO and data["project_ref"]==CONTROL_PLANE_PROJECT
+            and isinstance(data["applied"],list) and 0<len(data["applied"])<=100,
+            "migration_receipt_invalid")
+    receipts={}
+    versions=set()
+    for row in data["applied"]:
+        require(isinstance(row,dict) and set(row)=={"path","applied_version","git_blob","source_sha256"}
+                and isinstance(row["path"],str) and MIGRATION_PATH.fullmatch(row["path"])
+                and isinstance(row["applied_version"],str) and MIGRATION_VERSION.fullmatch(row["applied_version"])
+                and sha(row["git_blob"]) and isinstance(row["source_sha256"],str)
+                and SHA256.fullmatch(row["source_sha256"])
+                and row["path"] not in receipts and row["applied_version"] not in versions,
+                "migration_receipt_entry_invalid")
+        receipts[row["path"]]=row
+        versions.add(row["applied_version"])
+    return receipts
+
+
 def compatible(old, target):
-    # A Python-only checkout update must not pretend to deploy changed
-    # dependencies, git filters/submodules, or installed worker unit files.
-    paths = git("diff", "--name-only", "-z", "--no-renames", old, target).split(b"\0")
+    # Dependencies, Git filters/submodules, installed worker units and deployed
+    # Edge functions still require explicit administrative rollout. A migration
+    # may pass ONLY as an immutable addition whose exact bytes and actual
+    # applied version were enrolled by root after database reconciliation.
+    raw = git("diff", "--name-status", "-z", "--no-renames", old, target)
+    require(len(raw)<=262144 and (not raw or raw.endswith(b"\0")), "rollout_diff_invalid")
+    fields=raw[:-1].split(b"\0") if raw else []
+    require(len(fields)%2==0 and len(fields)<=10000, "rollout_diff_invalid")
     forbidden = (b"pyproject.toml", b"uv.lock", b"poetry.lock", b"Pipfile",
                  b"Pipfile.lock", b".gitmodules", b".gitattributes")
-    require(not any(p in forbidden or p.startswith(b"requirements")
-                    or p.endswith(b"/.gitattributes")
-                    or p.startswith(b"docs/systemd/ai-product-factory-infodive-")
-                    or p.startswith(b"deploy/systemd/")
-                    or p.startswith(b"supabase/migrations/")
-                    or p.startswith(b"supabase/functions/")
-                    for p in paths), "dependency_or_database_or_unit_rollout_requires_admin")
+    approved=[]
+    receipts=None
+    paths=set()
+    for status,path in zip(fields[::2],fields[1::2]):
+        require(status in (b"A",b"M",b"D",b"T") and path and path not in paths,
+                "rollout_diff_invalid")
+        paths.add(path)
+        require(not (path in forbidden or path.startswith(b"requirements")
+                    or path.endswith(b"/.gitattributes")
+                    or path.startswith(b"docs/systemd/ai-product-factory-infodive-")
+                    or path.startswith(b"deploy/systemd/")
+                    or path.startswith(b"supabase/functions/")),
+                "dependency_or_database_or_unit_rollout_requires_admin")
+        if path.startswith(b"supabase/migrations/"):
+            name=path.decode("ascii")
+            require(status==b"A" and MIGRATION_PATH.fullmatch(name),
+                    "migration_mutation_requires_admin")
+            if receipts is None:
+                receipts=applied_migration_receipts()
+            require(name in receipts, "migration_receipt_missing")
+            row=receipts[name]
+            # A symlink/gitlink is not a SQL migration. Check exact tree mode
+            # before reading blob bytes. No filesystem path follows a symlink.
+            tree=git("ls-tree","-z",target,"--",name)
+            expected=("100644 blob "+row["git_blob"]+"\t"+name+"\0").encode("ascii")
+            require(tree==expected,"migration_receipt_blob_mismatch")
+            source=git("cat-file","blob",target+":"+name)
+            require(0<len(source)<=2*1024*1024 and
+                    hashlib.sha256(source).hexdigest()==row["source_sha256"] and
+                    hashlib.sha1(("blob "+str(len(source))+"\0").encode("ascii")+source,
+                                 usedforsecurity=False).hexdigest()==row["git_blob"],
+                    "migration_receipt_blob_mismatch")
+            approved.append(row.copy())
+    return sorted(approved,key=lambda row:row["path"])
 
 
 def journal_read():
@@ -305,7 +374,7 @@ def rollout(get):
     git("fetch", "--no-tags", "--no-recurse-submodules", "origin", "main")
     require(git("rev-parse", "FETCH_HEAD").decode().strip() == target, "fetched_sha_changed")
     git("merge-base", "--is-ancestor", old, target)
-    compatible(old, target)
+    applied_receipts=compatible(old, target)
     # Do not interrupt an in-flight worker. Stop only its timers, wait
     # briefly for existing work to finish, and preserve active timer state.
     saved = [t for t in TIMERS if unit_property(t, "ActiveState") == "active"]
@@ -317,6 +386,7 @@ def rollout(get):
         clean()
         require(head() == pin_value() == old, "checkout_or_pin_changed")
         require(admit(get, target) == receipt, "merge_or_ci_changed")
+        require(compatible(old,target)==applied_receipts,"migration_receipt_changed")
         git("checkout", "--detach", target)
         clean()
         require(head() == target, "checkout_update_failed")
@@ -326,7 +396,8 @@ def rollout(get):
         # transition before restarting timers. Keep the journal if start fails.
         timers_start(saved)
         JOURNAL.unlink()
-        return {"status": "updated", "old_sha": old, "worker_sha": target, **receipt}
+        return {"status": "updated", "old_sha": old, "worker_sha": target, **receipt,
+                "verified_applied_migrations":applied_receipts}
     except Exception:
         # If a worker became active before timers stopped, do not kill it or
         # mutate its checkout. The persistent journal enables a later recovery.

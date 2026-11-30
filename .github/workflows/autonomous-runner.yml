@@ -1906,7 +1906,7 @@ jobs:
     # For a main push, that probe is intentionally SKIPPED: always() allows
     # only the strict CI/visual workflow_run identities, never a scheduler wake.
     needs: schedule-probe
-    if: ${{ always() && github.event_name == 'workflow_run' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.repository.full_name == github.repository && ((github.event.workflow_run.name == 'validate' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'Authenticated Console visual evidence' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push') && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'Control Plane OIDC preflight' && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion == 'success')) }}
+    if: ${{ always() && github.event_name == 'workflow_run' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.repository.full_name == github.repository && ((github.event.workflow_run.name == 'validate' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'Authenticated Console visual evidence' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push') && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion == 'success') || ((github.event.workflow_run.name == 'Control Plane OIDC preflight' || (github.event.workflow_run.name == 'VPS timer evidence' && github.event.workflow_run.workflow_id == 369288414 && github.event.workflow_run.path == '.github/workflows/control-plane-oidc-preflight.yml' && github.event.workflow_run.event == 'workflow_dispatch')) && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion == 'success')) }}
     environment: openai-api
     runs-on: ubuntu-24.04
     # Two independent, sequential GitHub/CP/live-source verifications are
@@ -1940,14 +1940,14 @@ jobs:
       - uses: ./.github/actions/control-plane-oidc
       - name: Admit delayed certification only after independently verified automatic schedule
         id: refresh_admission
-        if: ${{ github.event.workflow_run.name == 'Control Plane OIDC preflight' }}
+        if: ${{ (github.event.workflow_run.name == 'Control Plane OIDC preflight' || (github.event.workflow_run.name == 'VPS timer evidence' && github.event.workflow_run.workflow_id == 369288414 && github.event.workflow_run.path == '.github/workflows/control-plane-oidc-preflight.yml' && github.event.workflow_run.event == 'workflow_dispatch')) }}
         run: python scripts/admit_readiness_refresh.py
       - name: Defer certification only for a verified in-flight exact Console capture
         id: console_admission
-        if: ${{ github.event.workflow_run.name != 'Authenticated Console visual evidence' && (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') }}
+        if: ${{ github.event.workflow_run.name != 'Authenticated Console visual evidence' && ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') }}
         run: python scripts/admit_readiness_console.py
       - name: Collect exact-SHA CI, operations and independent security evidence
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           # On ordinary main validation, reuse the single durable historical
@@ -1984,9 +1984,9 @@ jobs:
       # broker token only after it is complete and immediately before the
       # certifier's two atomic Control Plane RPCs.
       - uses: ./.github/actions/control-plane-oidc
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
       - name: Persist independently reverified criterion states on exact-SHA
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           # Reverify signed Auth/RLS and live browser boundaries for the
@@ -2023,16 +2023,16 @@ jobs:
       # Audit actual persisted assessment, never a manifest or expected score.
       # A missing certificate or a lost prior PASS fails closed.
       - uses: ./.github/actions/control-plane-oidc
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
       - name: Detect persisted Block 1 criterion regression by exact SHA
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           python scripts/check_block1_certification_delta.py \
             --assessed-commit "${{ github.event.workflow_run.head_sha }}" \
             --output "$RUNNER_TEMP/factory-block1-criterion-delta.json"
       - name: Witness real CRM and greenfield blockers without writes
-        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
+        if: ${{ ((github.event.workflow_run.name != 'Control Plane OIDC preflight' && github.event.workflow_run.name != 'VPS timer evidence') || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           python scripts/audit_block1_real_journeys_readonly.py \

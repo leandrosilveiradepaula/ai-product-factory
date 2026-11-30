@@ -14,6 +14,7 @@ from ai_product_factory.global_readiness_evidence import (
     REPO, SHA, observe_current_product, find_current_validation_run,
 )
 from ai_product_factory.admission_diagnostics import SupabaseAdmissionReader
+from ai_product_factory.visual_ci_source_bridge import REFRESH_NAMES, is_refresh_source
 
 MAX_EVENT_BYTES = 256 * 1024
 
@@ -49,9 +50,8 @@ def resolve_observer_event(event: object, repository: str) -> tuple[str,int,str]
         sha,run_id = validate_event(event,repository)
         return sha,run_id,"validate"
     repo = event["repository"]
-    if run.get("name") == "Control Plane OIDC preflight":
-        if (run.get("path") != ".github/workflows/control-plane-oidc-preflight.yml"
-                or run.get("event") not in ("schedule","workflow_dispatch")
+    if run.get("name") in REFRESH_NAMES:
+        if (not is_refresh_source(run)
                 or run.get("status") != "completed" or run.get("conclusion") != "success"
                 or run.get("run_attempt") != 1
                 or repo.get("full_name") != repository or repo.get("default_branch") != "main"
