@@ -56,3 +56,12 @@ A matrícula do recibo não autoriza aplicar/rollback SQL nem executar modelos.
 Remover ou revisar o recibo quando uma migration for revertida. Se houver
 nova migration, exigir a prova real e aprovação root específica para ela.
 Apenas atualização de código; sem Preview Console por política explícita.
+
+Instalação: após merge humano e CI verde, no servidor já autorizado, buscar
+origin/main no checkout worker e executar o instalador versionado do SHA
+exato com os argumentos `/opt/ai-product-factory/worker <SHA-main>`.
+O instalador conserva uma cópia root-only do controlador anterior, não
+substitui um recibo diferente já instalado, não altera o token e não
+executa SQL. Ele inicia somente o serviço de rollout já instalado, que
+reaplica todos os controles de merge/CI/ancestry/pin. O JSON versionado
+é inerte até a matrícula administrativa.

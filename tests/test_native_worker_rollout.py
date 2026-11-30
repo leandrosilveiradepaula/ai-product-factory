@@ -116,3 +116,17 @@ class AppliedMigrationReceiptTests(unittest.TestCase):
                           {**root,"applied":[self.row(path="../unsafe.sql")]}):
                 with self.subTest(wrong=wrong),self.assertRaises(m.Blocked):
                     read(wrong)
+
+
+class EnrollmentSourceEvidenceTests(unittest.TestCase):
+    def test_inert_receipts_correspond_to_versioned_sql_bytes(self):
+        import json
+        root=Path(__file__).resolve().parents[1]
+        doc=json.loads((root/"docs/worker-rollout-applied-migrations-20261130.json").read_text())
+        self.assertEqual((doc["repository"],doc["project_ref"]),(m.REPO,m.CONTROL_PLANE_PROJECT))
+        self.assertEqual(len(doc["applied"]),3)
+        for row in doc["applied"]:
+            source=(root/row["path"]).read_bytes()
+            self.assertEqual(hashlib.sha256(source).hexdigest(),row["source_sha256"])
+            self.assertEqual(hashlib.sha1(b"blob "+str(len(source)).encode()+b"\0"+source,
+                                          usedforsecurity=False).hexdigest(),row["git_blob"])
