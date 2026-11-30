@@ -46,7 +46,10 @@ export function validateProjectLifecycleReadOnly({heading, forms, expectedProjec
         || (controlState!=="running" && !Object.hasOwn(CONTROL_LABELS,controlState))) {
       throw new Error("invalid lifecycle observation contract");
     }
-    const observedLabel = controlState==="running"?RUN_LABELS[workObservation]:CONTROL_LABELS[controlState];
+    const observedLabel = controlState==="running"
+      ?(recoveryEligibility==="eligible" && ["idle","unavailable"].includes(workObservation)
+        ?"Desenvolvimento interrompido":RUN_LABELS[workObservation])
+      :CONTROL_LABELS[controlState];
     if (stateLabel!==observedLabel) throw new Error("lifecycle worker observation/label mismatch");
     if (controlState!=="running" && recoveryEligibility==="eligible")
       throw new Error("lifecycle recovery cannot be eligible while control is not running");
