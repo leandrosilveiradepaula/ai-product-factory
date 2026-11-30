@@ -916,6 +916,18 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
       const idle=await observe();
       assert.equal(idle.stateLabel,"Sem execução ativa");
       assert.deepEqual(idle.availableCommands,["pause","stop"]);
+      if(width===390){
+        const geometry=await page.evaluate(()=>{
+          const nav=document.querySelector("nav.mobileQuickNav");
+          const sidebar=document.querySelector(".sidebar");
+          const workspace=document.querySelector(".workspace");
+          const n=nav.getBoundingClientRect(),s=sidebar.getBoundingClientRect(),w=workspace.getBoundingClientRect();
+          return {position:getComputedStyle(nav).position,navAfterHeader:n.top>=s.bottom-1,
+            workspaceAfterNav:w.top>=n.bottom-1,links:nav.querySelectorAll("a").length};
+        });
+        assert.deepEqual(geometry,{position:"static",navAfterHeader:true,workspaceAfterNav:true,links:3},
+          "Mobile navigation must not paint over project text or controls");
+      }
       await scan("project-detail",width===390?"detail-mobile":"detail-desktop");
       // Inspect the real rendered controls without submitting a command.
       fixtureRecoveryEligible=true;
@@ -925,6 +937,12 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         assert.equal(eligible.recoveryEligibility,"eligible");
         assert.equal(eligible.stateLabel,"Desenvolvimento interrompido");
         assert.deepEqual(eligible.availableCommands,["pause","restart","stop"]);
+        await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
+        const eligibleAudit=await page.evaluate(async(tags)=>{
+          const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+        },tags);
+        assert.deepEqual(eligibleAudit,{violations:[],incomplete:[]},"Recovery eligibility must remain accessible");
         fixtureRecoveryEligible=false;
         fixtureRecoveryReceipt={status:"queued",kind:"journey_planning_checkpoint",historical:false,reason:null,production_release_authorized:false};
         await page.reload({waitUntil:"networkidle",timeout:45000});
@@ -935,6 +953,12 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         fixtureRecoveryReceipt={status:"blocked",kind:"journey_planning_checkpoint",historical:true,reason:"recovery_epoch_inactive",production_release_authorized:false};
         await page.reload({waitUntil:"networkidle",timeout:45000});
         assert.match(await page.locator('[data-recovery-receipt="blocked"]').innerText(),/Histórico de retomada/);
+        await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
+        const blockedAudit=await page.evaluate(async(tags)=>{
+          const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+        },tags);
+        assert.deepEqual(blockedAudit,{violations:[],incomplete:[]},"Historical blocked recovery must remain accessible");
       }finally{fixtureRecoveryEligible=false;fixtureRecoveryReceipt=null;}
     }
     assert.equal(results.length,44,"Must exercise the same 44 surface/viewport modes as trusted audit");
