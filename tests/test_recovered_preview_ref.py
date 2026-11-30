@@ -1,5 +1,6 @@
-from copy import deepcopy
 import unittest
+from unittest.mock import patch
+from ai_product_factory.preview_followup_queue import SupabasePreviewFollowupQueue
 from ai_product_factory.recovered_preview_ref import read_recovered_preview_ref
 
 
@@ -76,3 +77,38 @@ class RecoveredPreviewReceiptTests(unittest.TestCase):
             with self.subTest(mutate=mutate):
                 opts,s,p=self.fixture();mutate(opts,s,p)
                 self.assertIsNone(self.invoke(opts,s,p)[0])
+
+    def test_selector_carries_proof_only_for_executing_current_journey(self):
+        for state, expected in (("executing", True), ("preview_verified", False),
+                                ("awaiting_release", False)):
+            with self.subTest(state=state):
+                opts,s,p=self.fixture()
+                run=opts["run_id"]; project=opts["project_id"]; task=opts["task_id"]
+                journey=opts["journey_id"]; candidate=opts["candidate_commit"]
+                old=opts["metadata"]["journey_candidate_recovery_v2"]["previous_commit"]
+                meta={**opts["metadata"],"github_issue":{"number":7},"execution_generation":1}
+                binding=opts["binding"]
+                rows=[
+                    [dict(id=run,task_id=task,journey_id=journey,execution_route="direct",
+                          candidate_commit=candidate,branch_name="factory/journey-"+journey,metadata=meta)],
+                    [], [dict(project_id=project)],
+                    [dict(project_key="studio",name="Studio",repository="owner/repo",manifest={})],
+                    [dict(metadata=dict(pr=8,head_sha=old))],
+                    [dict(metadata=dict(previous_commit=old,old_sha=old,new_sha=candidate,
+                         candidate_commit=candidate,change_set_id=meta["change_set_id"],pr_number=8,
+                         compare_status="ahead"))],
+                    [dict(status="success",baseline_ref=candidate,result={"passed":True})],
+                    [dict(id=journey,project_id=project,request_id="request",binding=binding,
+                          execution_generation=1,state=state)],
+                ]
+                if expected:
+                    rows += [[s],[p]]
+                with patch.object(SupabasePreviewFollowupQueue,"_get",side_effect=rows) as read:
+                    selected=SupabasePreviewFollowupQueue(url="https://x.supabase.co",secret_key="sb_secret_x").next_pending(required_run_id=run)
+                self.assertEqual(selected.run_id,run)
+                self.assertEqual(selected.candidate_commit,candidate)
+                self.assertEqual(selected.recovered_preview_ref is not None,expected)
+                self.assertEqual(read.call_count,len(rows))
+                if expected:
+                    self.assertEqual(selected.recovered_preview_ref.branch,p["payload"]["branch"])
+                    self.assertEqual(selected.recovered_preview_ref.previous_commit,old)
