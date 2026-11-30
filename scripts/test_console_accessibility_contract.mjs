@@ -224,10 +224,13 @@ test("incomplete diagnostic keeps only an allowlisted rendering schema",()=>{
   const secret="sensitive@client.example";
   const results={incomplete:[{id:"color-contrast",nodes:[{target:[`[data-id=\"${secret}\"]`],html:`<span>${secret}</span>`,
     failureSummary:secret,any:[{id:"color-contrast",data:{reason:"bgGradient"},message:secret}]}]}]};
-  const signal={resolved:true,tag:"span",classes:["topbarTrail",secret],style:{color:"rgb(168, 181, 199)",backgroundColor:"rgba(0, 0, 0, 0)",backgroundImage:"none",opacity:"1",filter:false,backdropFilter:false,mixBlendMode:"normal"},ancestors:[{tag:"div",classes:["topbar",secret],backgroundColor:"rgb(23, 26, 36)",backgroundImage:"none",opacity:"1"}],pseudo:{before:{present:true,backgroundColor:"rgba(0, 0, 0, 0)",backgroundImage:"none",contentPresent:false},after:{present:false,backgroundColor:secret,backgroundImage:secret,contentPresent:true}}};
+  const signal={resolved:true,tag:"span",classes:["topbarTrail","compactRow",secret],style:{width:0,height:997.625,color:"rgb(168, 181, 199)",backgroundColor:"rgba(0, 0, 0, 0)",backgroundImage:"none",opacity:"1",filter:false,backdropFilter:false,mixBlendMode:"normal"},ancestors:[{tag:"div",classes:["topbar",secret],backgroundColor:"rgb(23, 26, 36)",backgroundImage:"none",opacity:"1"}],pseudo:{before:{present:true,backgroundColor:"rgba(0, 0, 0, 0)",backgroundImage:"none",contentPresent:false},after:{present:false,backgroundColor:secret,backgroundImage:secret,contentPresent:true}}};
   const diagnostic=buildSafeAxeIncompleteDiagnostic({results,route:"overview",viewport:"desktop",nodeSignals:[signal]});
   assert.deepEqual(diagnostic.unresolved[0].nodes[0].checks,["color-contrast/bggradient"]);
   assert.equal(diagnostic.unresolved[0].nodes[0].signal.surface.classes.includes("topbarTrail"),true);
+  assert.equal(diagnostic.unresolved[0].nodes[0].signal.surface.classes.includes("compactRow"),true);
+  assert.equal(diagnostic.unresolved[0].nodes[0].signal.surface.width,0);
+  assert.equal(diagnostic.unresolved[0].nodes[0].signal.surface.height,998);
   assert.equal(JSON.stringify(diagnostic).includes(secret),false);
   assert.equal(JSON.stringify(diagnostic).includes("data-id"),false);
   assert.equal(JSON.stringify(diagnostic).includes("failureSummary"),false);

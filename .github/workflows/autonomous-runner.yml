@@ -1940,8 +1940,12 @@ jobs:
         id: refresh_admission
         if: ${{ github.event.workflow_run.name == 'Control Plane OIDC preflight' }}
         run: python scripts/admit_readiness_refresh.py
+      - name: Defer certification only for a verified in-flight exact Console capture
+        id: console_admission
+        if: ${{ github.event.workflow_run.name != 'Authenticated Console visual evidence' && (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') }}
+        run: python scripts/admit_readiness_console.py
       - name: Collect exact-SHA CI, operations and independent security evidence
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           # On ordinary main validation, reuse the single durable historical
@@ -1978,9 +1982,9 @@ jobs:
       # broker token only after it is complete and immediately before the
       # certifier's two atomic Control Plane RPCs.
       - uses: ./.github/actions/control-plane-oidc
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
       - name: Persist independently reverified criterion states on exact-SHA
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           # Reverify signed Auth/RLS and live browser boundaries for the
@@ -2017,16 +2021,16 @@ jobs:
       # Audit actual persisted assessment, never a manifest or expected score.
       # A missing certificate or a lost prior PASS fails closed.
       - uses: ./.github/actions/control-plane-oidc
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
       - name: Detect persisted Block 1 criterion regression by exact SHA
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           python scripts/check_block1_certification_delta.py \
             --assessed-commit "${{ github.event.workflow_run.head_sha }}" \
             --output "$RUNNER_TEMP/factory-block1-criterion-delta.json"
       - name: Witness real CRM and greenfield blockers without writes
-        if: ${{ github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true' }}
+        if: ${{ (github.event.workflow_run.name != 'Control Plane OIDC preflight' || steps.refresh_admission.outputs.run == 'true') && (github.event.workflow_run.name == 'Authenticated Console visual evidence' || steps.console_admission.outputs.run == 'true') }}
         run: |
           set -euo pipefail
           python scripts/audit_block1_real_journeys_readonly.py \
@@ -2037,6 +2041,7 @@ jobs:
         with:
           name: factory-readiness-certification-${{ github.run_id }}
           path: |
+            ${{ runner.temp }}/factory-readiness-console-admission.json
             ${{ runner.temp }}/factory-readiness-certified-baseline.json
             ${{ runner.temp }}/factory-readiness-persistence-receipt.json
             ${{ runner.temp }}/factory-block1-criterion-delta.json

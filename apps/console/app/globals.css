@@ -1249,3 +1249,23 @@ body{line-height:1.55}
 .consoleNavigationLoading{display:inline-flex;align-items:center;flex:0 0 16px;justify-content:center}
 .consoleNavigationSpinner{display:block;width:14px;height:14px;border:2px solid #66748b;border-top-color:#adc6ff;border-radius:50%;animation:consoleSpin .8s linear infinite}
 @media(prefers-reduced-motion:reduce){.consoleNavigationSpinner{animation:none}}
+
+
+/* Real project-detail incident, 30 Nov: an intrinsic auto column consumed the
+   row at 390px (0px title track). The document itself did not overflow, but
+   wrapping one character per line made the title unreadable and axe could
+   not determine its contrast. Keep the complete evidence and action visible. */
+#technical-pendencies .compactList,#latest-request .compactList{min-width:0}
+#technical-pendencies .compactRow,#latest-request .compactRow{
+ grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+ align-items:start;min-width:0;
+}
+#technical-pendencies .compactRow>*,#latest-request .compactRow>*{
+ min-width:0;overflow-wrap:anywhere;
+}
+#technical-pendencies .compactRow>.badgeLine{grid-column:1/-1}
+#latest-request .compactRow>.badgeLine{justify-content:flex-end}
+@media(max-width:860px){
+ #technical-pendencies .compactRow,#latest-request .compactRow{grid-template-columns:minmax(0,1fr)}
+ #latest-request .compactRow>.badgeLine{justify-content:flex-start}
+}
