@@ -62,7 +62,7 @@ from ai_product_factory.independent_b2_signed_security_evidence import (
 from ai_product_factory.admission_diagnostics import SupabaseAdmissionReader
 from trace_block1_requirements import verify_requirements_inventory
 from ai_product_factory.readiness_prewrite_guard import require_monotonic_before_write
-from ai_product_factory.visual_ci_source_bridge import bind_exact_ci_source
+from ai_product_factory.visual_ci_source_bridge import bind_exact_ci_source, REFRESH_NAMES
 from ai_product_factory.bounded_github_evidence_read import bounded_github_evidence_read
 from ai_product_factory.cross_repo_b4_read import cross_repo_b4_reader
 from ai_product_factory.github_auth import resolve_github_token
@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     refresh_event = False
     if args.require_verified_baseline and event_path:
         actual_event = json.loads(Path(event_path).read_text(encoding="utf-8"))
-        refresh_event = (actual_event.get("workflow_run") or {}).get("name") == "Control Plane OIDC preflight"
+        refresh_event = (actual_event.get("workflow_run") or {}).get("name") in REFRESH_NAMES
     if args.authenticated_console_run_id is not None or refresh_event:
         if not event_path:
             raise CertificationEvidenceError('ci_bridge_event_path_missing')

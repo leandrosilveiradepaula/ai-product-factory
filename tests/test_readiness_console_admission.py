@@ -1,11 +1,12 @@
 import unittest
 from ai_product_factory.readiness_console_admission import console_capture_decision
-from ai_product_factory.visual_ci_source_bridge import REPOSITORY, REFRESH, REFRESH_PATH, VISUAL, VISUAL_PATH
+from ai_product_factory.visual_ci_source_bridge import REPOSITORY, REFRESH, REFRESH_NAMES, REFRESH_PATH, VPS_REFRESH, REFRESH_WORKFLOW_ID, VISUAL, VISUAL_PATH
 
 SHA="a"*40
 def upstream(name="validate"):
-    return {"workflow_run":{"name":name,"path":REFRESH_PATH if name==REFRESH else ".github/workflows/validate.yml",
-        "event":"schedule" if name==REFRESH else "push","id":12,"head_branch":"main",
+    return {"workflow_run":{"name":name,"path":REFRESH_PATH if name in REFRESH_NAMES else ".github/workflows/validate.yml",
+        "event":"workflow_dispatch" if name==VPS_REFRESH else ("schedule" if name==REFRESH else "push"),
+        "workflow_id":REFRESH_WORKFLOW_ID if name in REFRESH_NAMES else 1,"id":12,"head_branch":"main",
         "head_sha":SHA,"status":"completed","conclusion":"success","repository":{"full_name":REPOSITORY}}}
 def capture(status="in_progress", conclusion=None, **overrides):
     return {"id":13,"name":VISUAL,"path":VISUAL_PATH,"event":"push","head_branch":"main",
@@ -23,7 +24,7 @@ class ConsoleCaptureAdmissionTests(unittest.TestCase):
             event=upstream() if event is None else event,github_get=get)
     def test_exact_capture_pending_defers_without_granting_certificate(self):
         for status in ("queued","in_progress","waiting","requested","pending"):
-            for event in (upstream(),upstream(REFRESH)):
+            for event in (upstream(),upstream(REFRESH),upstream(VPS_REFRESH)):
                 out=self.decision([capture(status)],event=event)
                 self.assertFalse(out["run"])
                 self.assertEqual(out["reason"],"waiting_exact_console_capture")

@@ -14,8 +14,32 @@ SHA=re.compile(r"[0-9a-f]{40}$")
 VISUAL="Authenticated Console visual evidence"
 VISUAL_PATH=".github/workflows/authenticated-visual-evidence.yml"
 REFRESH="Control Plane OIDC preflight"
+VPS_REFRESH="VPS timer evidence"
+REFRESH_NAMES=frozenset({REFRESH,VPS_REFRESH})
 REFRESH_PATH=".github/workflows/control-plane-oidc-preflight.yml"
+REFRESH_WORKFLOW_ID=369288414
 VALIDATION_PATH=".github/workflows/validate.yml"
+
+
+def is_vps_refresh(run):
+    return isinstance(run,Mapping) and (run.get("name")==VPS_REFRESH
+                                        or run.get("display_title")==VPS_REFRESH)
+
+
+def is_refresh_source(run):
+    """GitHub run-name may replace the run API's name, not its workflow ID/path.
+
+    The fixed alias is a trigger only. It does not prove an authentic timer,
+    signed receipt, successful original jobs or a durable CP heartbeat.
+    """
+    if (not isinstance(run,Mapping) or run.get("name") not in REFRESH_NAMES
+            or run.get("path")!=REFRESH_PATH):
+        return False
+    if is_vps_refresh(run):
+        return (run.get("workflow_id")==REFRESH_WORKFLOW_ID
+                and run.get("event")=="workflow_dispatch"
+                and run.get("display_title",VPS_REFRESH)==VPS_REFRESH)
+    return run.get("event") in ("schedule","workflow_dispatch")
 
 
 class VisualCIBindingBlocked(RuntimeError):
@@ -38,11 +62,11 @@ def bind_exact_ci_source(*, repository: str, assessed_commit: str,
         # The existing source verifiers consume the actual CI event and
         # independently verify it. No substitution is needed or allowed.
         return None
-    refresh=upstream.get("name")==REFRESH
+    refresh=upstream.get("name") in REFRESH_NAMES
     if not all((
-        upstream.get("name") in (VISUAL, REFRESH),
-        upstream.get("path")== (REFRESH_PATH if refresh else VISUAL_PATH),
-        upstream.get("event") in (("schedule", "workflow_dispatch") if refresh else ("workflow_dispatch", "push")),
+        is_refresh_source(upstream) if refresh else
+            (upstream.get("name")==VISUAL and upstream.get("path")==VISUAL_PATH
+             and upstream.get("event") in ("workflow_dispatch","push")),
         upstream.get("head_sha")==assessed_commit,
         upstream.get("head_branch")=="main",
         upstream.get("run_attempt")==1,
@@ -58,12 +82,21 @@ def bind_exact_ci_source(*, repository: str, assessed_commit: str,
     visual=github_get(prefix+"/actions/runs/"+str(upstream["id"]))
     if not isinstance(visual,dict) or any(
         visual.get(field)!=upstream[field] for field in (
-            "id","name","path","event","head_sha","head_branch",
+            "id","path","event","head_sha","head_branch",
             "run_attempt","status","conclusion"
         )
     ) or (visual.get("repository") or {}).get("full_name")!=repository:
         raise VisualCIBindingBlocked("ci_bridge_visual_run_unbound")
     if refresh:
+        if not is_refresh_source(visual):
+            raise VisualCIBindingBlocked("ci_bridge_refresh_identity_unverified")
+        if is_vps_refresh(upstream) or is_vps_refresh(visual):
+            if (upstream.get("workflow_id")!=REFRESH_WORKFLOW_ID
+                    or visual.get("workflow_id")!=REFRESH_WORKFLOW_ID
+                    or not is_vps_refresh(visual)):
+                raise VisualCIBindingBlocked("ci_bridge_vps_refresh_identity_unverified")
+        elif visual.get("name")!=upstream["name"]:
+            raise VisualCIBindingBlocked("ci_bridge_refresh_identity_unverified")
         source=github_get(prefix+"/actions/runs/"+str(upstream["id"])+"/jobs?per_page=100")
         jobs=source.get("jobs") if isinstance(source,dict) else None
         if (not isinstance(jobs,list) or not 1<=len(jobs)<=100
@@ -73,6 +106,8 @@ def bind_exact_ci_source(*, repository: str, assessed_commit: str,
                        and job.get("status")=="completed" and job.get("conclusion")=="success"
                        for job in jobs)):
             raise VisualCIBindingBlocked("ci_bridge_refresh_preflight_unverified")
+    elif visual.get("name")!=upstream["name"]:
+        raise VisualCIBindingBlocked("ci_bridge_visual_run_unbound")
     ci=github_get(prefix+"/actions/runs/"+str(validation_run_id))
     if not isinstance(ci,dict) or not all((
         ci.get("id")==validation_run_id,

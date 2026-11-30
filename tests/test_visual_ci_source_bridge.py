@@ -1,6 +1,7 @@
 import unittest
 from ai_product_factory.visual_ci_source_bridge import (
     bind_exact_ci_source,VisualCIBindingBlocked,REPOSITORY,VISUAL,VISUAL_PATH,
+    REFRESH,VPS_REFRESH,REFRESH_PATH,REFRESH_WORKFLOW_ID,
 )
 SHA="a"*40
 RID=10002
@@ -62,6 +63,29 @@ class ExactCIVisualBridgeTests(unittest.TestCase):
                 resolve({**source,**bad},data)
         data[jobs_path]["jobs"][0]["conclusion"]="skipped"
         with self.assertRaises(VisualCIBindingBlocked): resolve(source,data)
+
+    def test_actual_vps_run_name_and_list_detail_alias_are_bound_to_official_workflow(self):
+        visual,data=fixture()
+        source={**visual,"name":VPS_REFRESH,"display_title":VPS_REFRESH,
+                "workflow_id":REFRESH_WORKFLOW_ID,"path":REFRESH_PATH,"event":"workflow_dispatch"}
+        path=P+"/actions/runs/"+str(VID)
+        data[path]=source.copy()
+        data[path+"/jobs?per_page=100"]={"total_count":1,"jobs":[dict(name="preflight",
+            run_id=VID,head_sha=SHA,status="completed",conclusion="success")]}
+        self.assertEqual(resolve(source,data)["workflow_run"]["id"],RID)
+        for alias in (REFRESH,VPS_REFRESH):
+            event={**source,"name":alias}
+            for detail in (REFRESH,VPS_REFRESH):
+                data[path]={**source,"name":detail}
+                self.assertEqual(resolve(event,data)["workflow_run"]["id"],RID)
+        data[path]=source.copy()
+        for bad in ({"workflow_id":0},{"path":"fake"},{"event":"schedule"},
+                    {"display_title":"Other"},{"run_attempt":2},{"name":"arbitrary"}):
+            with self.subTest(bad=bad),self.assertRaises(VisualCIBindingBlocked):
+                resolve({**source,**bad},data)
+        data[path]["workflow_id"]=0
+        with self.assertRaises(VisualCIBindingBlocked):
+            resolve(source,data)
 
     def test_validate_event_never_substituted(self):
         visual,_=fixture()

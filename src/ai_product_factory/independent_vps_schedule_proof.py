@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from .independent_native_schedule_proof import (
     NativeScheduleProof, NativeScheduleProofBlocked, _blobs,
 )
+from .visual_ci_source_bridge import REFRESH_WORKFLOW_ID, VPS_REFRESH, is_refresh_source
 
 REPOSITORY = "leandrosilveiradepaula/ai-product-factory"
 WORKFLOW = ".github/workflows/autonomous-runner.yml"
@@ -200,7 +201,8 @@ def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
     rows=listing.get("workflow_runs") if isinstance(listing,dict) else None
     require(isinstance(rows,list) and len(rows)<=30,"vps_attestation_inventory_invalid")
     for row in rows:
-        if not isinstance(row,dict) or row.get("display_title")!="VPS timer evidence":
+        if (not isinstance(row,dict) or row.get("display_title")!=VPS_REFRESH
+                or not is_refresh_source(row)):
             continue
         rid=row.get("id")
         if type(rid) is not int or rid<=0:
@@ -208,8 +210,8 @@ def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
         try:
             exact=github_get(prefix+"/actions/runs/"+str(rid))
             require(isinstance(exact,dict) and exact.get("id")==rid
-                    and exact.get("name")=="Control Plane OIDC preflight"
-                    and exact.get("path")==PREFLIGHT and exact.get("display_title")=="VPS timer evidence"
+                    and is_refresh_source(exact) and exact.get("workflow_id")==REFRESH_WORKFLOW_ID
+                    and exact.get("path")==PREFLIGHT and exact.get("display_title")==VPS_REFRESH
                     and exact.get("event")=="workflow_dispatch" and exact.get("head_branch")=="main"
                     and exact.get("head_sha")==assessed_commit and exact.get("run_attempt")==1
                     and exact.get("status")=="completed" and exact.get("conclusion")=="success"

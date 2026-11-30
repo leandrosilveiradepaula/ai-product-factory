@@ -19,6 +19,7 @@ from ai_product_factory.independent_vps_schedule_proof import (
     BOUND_FILES, REQUIRED_STEPS, VpsScheduleProofBlocked,
     verify_signature, select_vps_schedule_proof,
 )
+from ai_product_factory.visual_ci_source_bridge import REFRESH, VPS_REFRESH, REFRESH_WORKFLOW_ID
 from ai_product_factory.schedule_probe import SupabaseScheduleProbe
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -77,7 +78,8 @@ class VpsProofTests(unittest.TestCase):
 
     def fixture(self):
         source=run(SOURCE,WORKFLOW,"Factory autonomous runner","Factory autonomous runner",NOW+1)
-        attestation=run(ATTESTATION,PREFLIGHT,"Control Plane OIDC preflight","VPS timer evidence",NOW+3)
+        attestation=run(ATTESTATION,PREFLIGHT,VPS_REFRESH,VPS_REFRESH,NOW+3)
+        attestation["workflow_id"]=REFRESH_WORKFLOW_ID
         data={
             REPO+"/git/ref/heads/main":{"object":{"sha":SHA}},
             REPO+"/git/trees/"+SHA+"?recursive=1":{"truncated":False,"tree":[
@@ -112,6 +114,15 @@ class VpsProofTests(unittest.TestCase):
         self.assertEqual(result.run_id,SOURCE)
         self.assertEqual(result.attestation["audit_event_id"],cp[0]["id"])
         self.assertEqual(result.attestation["signed_envelope"],envelope)
+
+    def test_list_and_exact_run_name_aliases_do_not_change_workflow_identity(self):
+        data,cp,envelope=self.fixture()
+        path=REPO+"/actions/runs/"+str(ATTESTATION)
+        data[path]["name"]=REFRESH
+        self.assertEqual(self.prove(data,cp,envelope).run_id,SOURCE)
+        data[path]["workflow_id"]=123
+        with self.assertRaises(VpsScheduleProofBlocked):
+            self.prove(data,cp,envelope)
 
     def test_no_unsigned_manual_replay_or_cross_sha_proof(self):
         for mutation in ("unsigned","forged","wrong_key","wrong_run","wrong_sha","wrong_blob",

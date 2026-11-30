@@ -7,7 +7,7 @@ call is created by this module.
 import os
 from urllib.parse import quote
 from .independent_vps_schedule_proof import select_vps_schedule_proof, PUBLIC_KEY
-from .visual_ci_source_bridge import REFRESH, bind_exact_ci_source
+from .visual_ci_source_bridge import REFRESH_NAMES, bind_exact_ci_source
 from .independent_native_schedule_proof import NativeScheduleProofBlocked, select_native_schedule_proof
 from .independent_recovery_evidence import SOURCE_FILES as RECOVERY_FILES
 from .independent_operations_evidence import SOURCE_FILES as OPERATIONS_FILES
@@ -16,7 +16,7 @@ from .readiness_prewrite_guard import _statuses
 
 def refresh_decision(*, repository, assessed_commit, event, validation_run_id, github_get, control_plane_get):
     upstream=event.get("workflow_run") if isinstance(event,dict) else None
-    if not isinstance(upstream,dict) or upstream.get("name")!=REFRESH:
+    if not isinstance(upstream,dict) or upstream.get("name") not in REFRESH_NAMES:
         raise ValueError("certification_refresh_identity_invalid")
     bound=bind_exact_ci_source(repository=repository,assessed_commit=assessed_commit,
         actual_event=event,validation_run_id=validation_run_id,github_get=github_get)

@@ -6,7 +6,7 @@ the next trusted certification trigger. All proof checks remain unchanged.
 """
 from __future__ import annotations
 import re
-from .visual_ci_source_bridge import REPOSITORY, REFRESH, REFRESH_PATH, VISUAL, VISUAL_PATH
+from .visual_ci_source_bridge import REPOSITORY, REFRESH_NAMES, VISUAL, VISUAL_PATH, is_refresh_source
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 VALIDATE_PATH = ".github/workflows/validate.yml"
@@ -17,17 +17,16 @@ def console_capture_decision(*, repository, assessed_commit, event, github_get):
     upstream = event.get("workflow_run") if isinstance(event, dict) else None
     if (repository != REPOSITORY or not isinstance(assessed_commit, str)
             or SHA.fullmatch(assessed_commit) is None or not isinstance(upstream, dict)
-            or upstream.get("name") not in ("validate", REFRESH)
+            or upstream.get("name") not in (REFRESH_NAMES | {"validate"})
             or upstream.get("head_sha") != assessed_commit
             or upstream.get("head_branch") != "main"
             or upstream.get("status") != "completed" or upstream.get("conclusion") != "success"
             or not isinstance(upstream.get("repository"), dict)
             or upstream["repository"].get("full_name") != repository):
         raise ValueError("console_admission_event_invalid")
-    expected = REFRESH_PATH if upstream["name"] == REFRESH else VALIDATE_PATH
-    allowed = ("schedule", "workflow_dispatch") if upstream["name"] == REFRESH else ("push", "workflow_dispatch")
-    if (upstream.get("path") != expected or upstream.get("event") not in allowed
-            or type(upstream.get("id")) is not int or upstream["id"] <= 0):
+    source_ok = (is_refresh_source(upstream) if upstream["name"] in REFRESH_NAMES else
+                 upstream.get("path")==VALIDATE_PATH and upstream.get("event") in ("push","workflow_dispatch"))
+    if (not source_ok or type(upstream.get("id")) is not int or upstream["id"] <= 0):
         raise ValueError("console_admission_event_unbound")
     prefix = "/repos/" + repository
     main = github_get(prefix + "/git/ref/heads/main")
