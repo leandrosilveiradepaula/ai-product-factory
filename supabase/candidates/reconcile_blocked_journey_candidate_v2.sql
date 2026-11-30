@@ -273,7 +273,7 @@ begin
       'old_sha',v_original_commit,'original_head_sha',v_original_commit,
       'prior_candidate_commit',p_previous_commit,
       'candidate_commit',p_new_commit,
-      'recovery_source','blocked_release_policy','release_authorized',false));
+      'recovery_source','blocked_release_policy','ci_conclusion','success','release_authorized',false));
  insert into public.factory_audit_events(
   project_id,task_id,run_id,actor_type,actor_ref,event_type,payload
  ) values(v_set.project_id,v_set.root_task_id,p_run_id,'system',

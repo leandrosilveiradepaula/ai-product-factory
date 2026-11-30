@@ -7,6 +7,9 @@ on:
       - 'supabase/tests/verify_blocked_ci_state_alias.sql'
       - 'supabase/tests/bootstrap_blocked_candidate.sql'
       - 'supabase/tests/verify_blocked_candidate.sql'
+      - 'supabase/candidates/reconcile_blocked_journey_candidate_v2.sql'
+      - 'supabase/tests/bootstrap_blocked_journey_candidate_v2.sql'
+      - 'supabase/tests/verify_blocked_journey_candidate_v2.sql'
       - '.github/workflows/blocked-candidate-recovery-postgres.yml'
 permissions:
   contents: read
@@ -53,3 +56,16 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/verify_blocked_candidate.sql
       - name: Reject forged CI-state aliases and prove exact historical run recovery
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/verify_blocked_ci_state_alias.sql
+      - name: Bootstrap same-journey recovery QA schema
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap_blocked_journey_candidate_v2.sql
+      - name: Validate candidate V2 SQL on disposable PostgreSQL
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/reconcile_blocked_journey_candidate_v2.sql
+      - name: Verify V2 requeue, stale browser denial, role isolation and fresh evidence
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/verify_blocked_journey_candidate_v2.sql
+      - name: Generate versioned migration name using official pinned CLI in isolated scratch
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          cd "$scratch"
+          npm exec --yes --package=supabase@2.79.0 -- supabase migration new reconcile_blocked_journey_candidate_v2
+          find supabase/migrations -maxdepth 1 -type f -name '*_reconcile_blocked_journey_candidate_v2.sql' -printf 'GENERATED_MIGRATION=%f\n'
