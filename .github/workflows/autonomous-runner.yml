@@ -545,6 +545,7 @@ jobs:
       primary_ready: ${{ steps.readiness.outputs.primary_model }}
       dispatch_work: ${{ steps.post_product_probe.outputs.dispatch_work }}
     # Auth preflight is also needed when the only work is already planned.
+    # A VPS/manual wake is NOT Product Stage work; shared recovery runs before the authoritative probe.
     if: ${{ (github.event_name != 'workflow_dispatch' || inputs.run_alerts != true) && always() && needs.schedule-probe.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.schedule-probe.outputs.product_work == 'true' || needs.schedule-probe.outputs.dispatch_work == 'true') }}
     runs-on: ubuntu-latest
     environment: openai-api
@@ -627,7 +628,7 @@ jobs:
         run: python -m ai_product_factory.runtime_cli --mode recovery --max-attempts 3
       - name: Record run-linked Product Stage readiness without paid model calls
         id: product_readiness_evidence
-        if: ${{ steps.readiness.outputs.control_plane == 'true' && (needs.schedule-probe.outputs.product_work == 'true' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ steps.readiness.outputs.control_plane == 'true' && needs.schedule-probe.outputs.product_work == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -649,7 +650,7 @@ jobs:
       - name: Process at most one product-stage run
         id: product_run
         # Do not call the model merely to check dispatch-only readiness.
-        if: ${{ steps.readiness.outputs.control_plane == 'true' && steps.readiness.outputs.primary_model == 'true' && steps.product_readiness_evidence.outputs.ready == 'true' && (needs.schedule-probe.outputs.product_work == 'true' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ steps.readiness.outputs.control_plane == 'true' && steps.readiness.outputs.primary_model == 'true' && steps.product_readiness_evidence.outputs.ready == 'true' && needs.schedule-probe.outputs.product_work == 'true' }}
         shell: bash
         run: |
           set -euo pipefail

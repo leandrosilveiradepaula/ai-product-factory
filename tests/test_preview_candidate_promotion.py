@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from ai_product_factory.github_loop import CIState
 from ai_product_factory.github_rest import GitHubRestAdapter, GitHubRequestError
+from ai_product_factory.recovered_preview_ref import RecoveredPreviewRef
 from ai_product_factory.preview_candidate_promotion import (
     PreviewPromotionBlocked, PreviewPromotionPolicy, promote_preview_candidate,
 )
@@ -247,6 +248,69 @@ class V2PreviewReuseTests(unittest.TestCase):
         self.assertEqual(events[-1][1]["branch"],
                          "preview/journey-"+journey[:8]+"-"+journey)
         gh.fast_forward_preview_ref_cas.assert_not_called()
+
+class RecoveredV2PreviewTests(unittest.TestCase):
+    def fixture(self):
+        target=item()
+        j="61bc7a1f-dcab-4616-9ce7-1ff28a0aa915"
+        p="e2ea3201-e9a3-489f-bf14-916aecc7de09"
+        target.journey_binding=dict(journey_id=j,project_id=p,
+            request_id="d49060c4-69a0-c58d-4254-54a40003f607",execution_generation=17,
+            policy_version=2,policy_digest="a"*64,repository=target.repository,
+            source_commit="a"*40,source_ref="main",source_mode="main_snapshot",
+            integration_branch="factory/journey-"+j,preview_branch_prefix="preview/journey-"+j[:8],
+            preview_base_ref="main",release_base_ref="main",binding_version=2)
+        target.project_id=p;target.request_id=target.journey_binding["request_id"]
+        target.branch=target.journey_binding["integration_branch"]
+        branch="preview/journey-"+j[:8]+"-"+target.change_set_id
+        target.recovered_preview_ref=RecoveredPreviewRef(target.run_id,p,j,target.change_set_id,
+            target.pr_number,branch,"c"*40,CANDIDATE,BASE)
+        gh=github();gh.get_pull_request.return_value=pr(base_ref="main",head_ref=target.branch)
+        gh.get_branch_sha.side_effect=["c"*40,CANDIDATE]
+        return target,gh,branch
+
+    def test_verified_recovery_advances_only_exact_prior_ref(self):
+        target,gh,branch=self.fixture()
+        events=[]
+        result=promote_preview_candidate(item=target,github=gh,check_epoch=lambda:None,
+            audit=lambda n,p:events.append((n,p)))
+        self.assertEqual(result,{"status":"promoted","branch":branch})
+        gh.fast_forward_preview_ref_cas.assert_called_once_with(
+            branch=branch,expected_sha="c"*40,candidate_sha=CANDIDATE)
+        gh.compare_commits.assert_any_call("c"*40,CANDIDATE)
+        self.assertEqual(events[-1][1]["previous_sha"],"c"*40)
+        self.assertTrue(events[-1][1]["recovered_preview_ref"])
+        self.assertFalse(events[-2][1]["release_authorized"])
+
+    def test_wrong_or_missing_recovery_receipt_never_writes(self):
+        from dataclasses import replace
+        for changes in (None,dict(run_id="other"),dict(project_id="other"),dict(journey_id="other"),
+                        dict(change_set_id="other"),dict(branch="preview/other"),dict(pr_number=9),
+                        dict(previous_commit="d"*40),dict(candidate_commit="d"*40),
+                        dict(current_main_sha="d"*40)):
+            with self.subTest(changes=changes):
+                target,gh,_=self.fixture()
+                target.recovered_preview_ref=(None if changes is None else replace(target.recovered_preview_ref,**changes))
+                with self.assertRaisesRegex(PreviewPromotionBlocked,"preview_ref_drift"):
+                    promote_preview_candidate(item=target,github=gh,check_epoch=lambda:None,audit=lambda *_:None)
+                gh.fast_forward_preview_ref_cas.assert_not_called()
+
+    def test_recovery_ref_ancestry_must_be_fast_forward(self):
+        target,gh,_=self.fixture()
+        def compare(base,head):
+            return {"status":"diverged","behind_by":1,"ahead_by":2} if base=="c"*40 else {"status":"ahead","behind_by":0,"ahead_by":4}
+        gh.compare_commits.side_effect=compare
+        with self.assertRaisesRegex(PreviewPromotionBlocked,"recovered_preview_ref_not_bounded_fast_forward"):
+            promote_preview_candidate(item=target,github=gh,check_epoch=lambda:None,audit=lambda *_:None)
+        gh.fast_forward_preview_ref_cas.assert_not_called()
+
+    def test_recovery_rechecks_epoch_and_ci_before_write(self):
+        target,gh,_=self.fixture()
+        gh.get_ci_state.side_effect=[CIState.SUCCESS,CIState.SUCCESS,CIState.FAILURE]
+        with self.assertRaisesRegex(PreviewPromotionBlocked,"candidate_ci_changed"):
+            promote_preview_candidate(item=target,github=gh,check_epoch=lambda:None,audit=lambda *_:None)
+        gh.fast_forward_preview_ref_cas.assert_not_called()
+
 
 class GitHubAtomicCasTests(unittest.TestCase):
     def adapter(self, transport):
