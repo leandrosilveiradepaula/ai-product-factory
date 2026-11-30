@@ -20,7 +20,7 @@ class ProjectContinuationRequestTests(unittest.TestCase):
         # authoritative concurrency gate. Historical queued descendants of
         # terminal parents must not hide the continuation entry point.
         detail=(ROOT/"apps/console/app/projects/[key]/page.tsx").read_text()
-        self.assertIn('<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded?"secondary":"primary"}>Solicitar alteração</ActionLink>',detail)
+        self.assertIn('<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded||canRecover?"secondary":"primary"}>Solicitar alteração</ActionLink>',detail)
         self.assertNotIn('activeTasks.length===0?<ActionLink',detail)
         self.assertIn('humanActionNeeded',detail)
         self.assertNotIn('activeTasks.length===0?<ActionLink',detail)

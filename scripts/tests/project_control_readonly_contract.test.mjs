@@ -45,10 +45,13 @@ for(const [observation,label] of Object.entries({
  });
 }
 test("V2 restart requires exact backend eligibility, not a label guess",()=>{
- const result=v2("running","idle","eligible","Sem execução ativa",["pause","stop","restart"]);
+ const result=v2("running","idle","eligible","Desenvolvimento interrompido",["pause","stop","restart"]);
  assert.deepEqual(result.availableCommands,["pause","restart","stop"]);
  assert.equal(result.recoveryEligibility,"eligible");
- assert.throws(()=>v2("running","idle","eligible","Sem execução ativa",["pause","stop"]),/command\/state mismatch/);
+ assert.throws(()=>v2("running","idle","eligible","Sem execução ativa",["pause","stop","restart"]),/observation\/label mismatch/);
+ assert.throws(()=>v2("running","idle","not_eligible","Desenvolvimento interrompido",["pause","stop"]),/observation\/label mismatch/);
+ assert.deepEqual(v2("running","unavailable","eligible","Desenvolvimento interrompido",["pause","stop","restart"]).availableCommands,["pause","restart","stop"]);
+ assert.throws(()=>v2("running","idle","eligible","Desenvolvimento interrompido",["pause","stop"]),/command\/state mismatch/);
  assert.throws(()=>v2("running","idle","unavailable","Sem execução ativa",["pause","stop","restart"]),/command\/state mismatch/);
  assert.throws(()=>v2("running","idle","not_eligible","Desenvolvendo",["pause","stop"]),/observation\/label mismatch/);
  assert.throws(()=>v2("running",null,"not_eligible","Sem execução ativa",["pause","stop"]),/invalid lifecycle observation/);
