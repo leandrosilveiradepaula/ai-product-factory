@@ -130,7 +130,10 @@ begin
   if prior.metadata->>'error'='planning_resume_provenance_preflight_failed' and not(prior.metadata ? 'stage_evidence') then
    retry_event:='journey.planning.preflight_requeued';
   elsif prior.metadata->>'error'='verified planning checkpoint is invalid'
-     and prior.metadata->'stage_evidence'='{"planning":{"status":"failed","output":{}}}'::jsonb then
+     and jsonb_typeof(prior.metadata->'stage_evidence')='object'
+     and prior.metadata#>>'{stage_evidence,planning,status}'='failed'
+     and prior.metadata#>'{stage_evidence,planning,output}'='{}'::jsonb
+     and (prior.metadata->'stage_evidence'-'planning')='{}'::jsonb then
    retry_event:='journey.planning.checkpoint_requeued';
   end if;
   if retry_event is null or exists(select 1 from public.factory_audit_events e where e.run_id=prior.id and e.event_type=retry_event)

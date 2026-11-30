@@ -20,6 +20,7 @@ const EXPIRED_TOKEN="offline-fixture-expired-access";
 const REFRESH_TOKEN="offline-fixture-refresh";
 let refreshCalls=0;
 let fixtureRecoveryEligible=false;
+let fixtureRecoveryReceipt=null;
 const MOCK_KEY="sb_secret_offline_fixture_not_real";
 const PUB_KEY="offline-fixture-publishable";
 const B3_RUN_ID="93fd8cdc-f000-4a01-978e-463798628e4e";
@@ -94,7 +95,7 @@ function localApi(req,res){
   // Read-only status RPC, not a write; no external GitHub or database access.
   send(res,200,{configured:false,status:"unavailable"});return;
  }
- if(req.method==="POST"&&u.pathname==="/rest/v1/rpc/factory_blocked_recovery_eligibility_v2"){
+ if(req.method==="POST"&&["/rest/v1/rpc/factory_project_recovery_eligibility_v3","/rest/v1/rpc/factory_project_recovery_receipt_v3"].includes(u.pathname)){
   if(!requireLocalAuth(req,u)){violations.push("unauthorized_eligibility_read");send(res,403,{});return;}
   let raw="";
   req.on("data",chunk=>{raw+=chunk.toString();if(raw.length>1024)req.destroy();});
@@ -105,7 +106,10 @@ function localApi(req,res){
     violations.push("invalid_eligibility_read");send(res,400,{});return;
    }
    // Inert, read-only result. The real SQL dry-run and ACL are tested separately.
-   send(res,200,fixtureRecoveryEligible?{status:"eligible",repair_id:"22222222-2222-4222-8222-222222222222"}:{status:"not_eligible",reason:"no_resumable_repair"});
+   if(u.pathname.endsWith("factory_project_recovery_receipt_v3")){
+    send(res,200,fixtureRecoveryReceipt);return;
+   }
+   send(res,200,fixtureRecoveryEligible?{status:"eligible",kind:"journey_planning_checkpoint",target_id:"22222222-2222-4222-8222-222222222222"}:{status:"not_eligible",reason:"no_resumable_repair"});
   });
   return;
  }
@@ -919,8 +923,19 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         await page.reload({waitUntil:"networkidle",timeout:45000});
         const eligible=await observe();
         assert.equal(eligible.recoveryEligibility,"eligible");
+        assert.equal(eligible.stateLabel,"Desenvolvimento interrompido");
         assert.deepEqual(eligible.availableCommands,["pause","restart","stop"]);
-      }finally{fixtureRecoveryEligible=false;}
+        fixtureRecoveryEligible=false;
+        fixtureRecoveryReceipt={status:"queued",kind:"journey_planning_checkpoint",historical:false,reason:null,production_release_authorized:false};
+        await page.reload({waitUntil:"networkidle",timeout:45000});
+        const pending=await observe();
+        assert.equal(pending.recoveryEligibility,"not_eligible");
+        assert.deepEqual(pending.availableCommands,["pause","stop"]);
+        assert.match(await page.locator('[data-recovery-receipt="queued"]').innerText(),/ainda não assumida/);
+        fixtureRecoveryReceipt={status:"blocked",kind:"journey_planning_checkpoint",historical:true,reason:"recovery_epoch_inactive",production_release_authorized:false};
+        await page.reload({waitUntil:"networkidle",timeout:45000});
+        assert.match(await page.locator('[data-recovery-receipt="blocked"]').innerText(),/Histórico de retomada/);
+      }finally{fixtureRecoveryEligible=false;fixtureRecoveryReceipt=null;}
     }
     assert.equal(results.length,44,"Must exercise the same 44 surface/viewport modes as trusted audit");
     const problems=results.filter(x=>x.incomplete.length||x.violations.length);

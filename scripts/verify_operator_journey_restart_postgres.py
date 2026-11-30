@@ -128,6 +128,13 @@ with psycopg.connect(DSN,autocommit=True) as db:
     cur.execute("update factory_tasks set status='failed' where id=%s",(task,))
     assert call(cur,elig,pid)["reason"]=="previous_recovery_requires_new_evidence"
     deny(cur,restart,key,u(),3,actor)
+    cur.execute("update factory_runs set metadata=metadata||%s where id=%s",(Jsonb({"error":"verified planning checkpoint is invalid","stage_evidence":{"planning":{"status":"failed","output":{},"recorded_at":"2026-11-30T19:00:00Z"}}}),rid))
+    assert call(cur,elig,pid)["status"]=="eligible"
+    assert call(cur,restart,key,u(),3,actor)["run_id"]==rid
+    cur.execute("update factory_runs set status='failed',metadata=metadata||%s where id=%s",(Jsonb({"error":"verified planning checkpoint is invalid","stage_evidence":{"planning":{"status":"failed","output":{},"recorded_at":"2026-11-30T19:01:00Z"}}}),rid))
+    cur.execute("update factory_tasks set status='failed' where id=%s",(task,))
+    assert call(cur,elig,pid)["reason"]=="previous_recovery_requires_new_evidence"
+    deny(cur,restart,key,u(),3,actor)
     cur.execute("update factory_runs set status='completed' where id=%s",(rid,))
     assert call(cur,receipt,pid,None)["status"]=="completed"
     # New command cannot reopen terminal journey or historical source.
