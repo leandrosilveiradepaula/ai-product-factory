@@ -77,3 +77,38 @@ estado durável do banco.
 desativa somente os próximos disparos da VPS; jobs já aceitos pelo
 GitHub seguem sujeitos aos gates de execução e devem ser verificados.
 Manter os cron nativos enquanto não houver evidência operacional da VPS.
+
+
+## Primary VPS timer with independently verified signed receipts (owner decision 2026-11-30)
+
+The owner approved the systemd VPS timer as primary. GitHub's native schedule
+is retained and remains independently monitored; it is not forged or renamed.
+A dispatch boolean, timestamp coincidence, ordinary HTTP 204 or owner identity
+does not prove timer provenance. The dedicated root-protected service receives
+a locally generated Ed25519 signing key using systemd LoadCredential. It signs
+only a fresh timer activation with the actual API-returned workflow run ID
+and exact main SHA plus the Git blob of the running launcher. A separate
+dispatch of the existing read-only OIDC preflight retains the signed receipt.
+It waits for the original run, not a rerun. The certifier independently checks
+the pinned public key, signature, exact source and attestation run identities,
+success of schedule-probe and alerts including recovery/probe/alert steps,
+source blobs and a unique durable Supabase heartbeat with the exact source
+run ID and SHA. No manual wake or historical unsigned dispatch substitutes.
+The 19-item certificate still requires every other proof and a human release.
+
+The administrator must enroll the dedicated key once using
+scripts/install_vps_wake_attestation.sh /opt/ai-product-factory/worker <exact-main-sha>
+after human merge and fetch of origin/main (without changing the worker checkout). The installer
+does not print the private key or token. Set the GitHub repository Actions
+variable FACTORY_VPS_WAKE_ATTESTATION_PUBLIC_KEY to the printed public DER
+base64, at repository Settings / Secrets and variables / Actions / Variables.
+No new token permissions, migration, new timer, or Supabase credential on
+the VPS. Do not set the key to a test key; trust the actual installed
+root-owned service. If unavailable, the certificate fails closed.
+The signer throttles the proof preflight to one successful/in-flight receipt
+per SHA per hour while preserving the ordinary 15-minute work wake.
+A native schedule can still provide the original independent proof.
+Restore the original reviewed launcher and remove only the attestation
+drop-in to roll back; retain historical receipts and cron. A compromised
+signer key must be revoked by removing the public variable and rotating
+the VPS credential; never silently trust a new key.

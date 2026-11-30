@@ -4,7 +4,9 @@ The existing OIDC preflight may request a refresh but never stands in for
 native schedule proof. No certificate, scheduler dispatch, Start or model
 call is created by this module.
 """
+import os
 from urllib.parse import quote
+from .independent_vps_schedule_proof import select_vps_schedule_proof, PUBLIC_KEY
 from .visual_ci_source_bridge import REFRESH, bind_exact_ci_source
 from .independent_native_schedule_proof import NativeScheduleProofBlocked, select_native_schedule_proof
 from .independent_recovery_evidence import SOURCE_FILES as RECOVERY_FILES
@@ -40,6 +42,15 @@ def refresh_decision(*, repository, assessed_commit, event, validation_run_id, g
     except NativeScheduleProofBlocked as exc:
         if str(exc)!="no_matching_native_schedule_proof":
             raise
-        return {"run":False,"reason":"waiting_native_schedule","paid_calls":0,"writes":0}
-    return {"run":True,"reason":"native_schedule_available","source_run_id":proof.run_id,
+        if not os.environ.get(PUBLIC_KEY):
+            return {"run":False,"reason":"waiting_native_schedule","paid_calls":0,"writes":0}
+        try:
+            proof=select_vps_schedule_proof(repository=repository,assessed_commit=assessed_commit,
+                github_get=github_get,source_files=RECOVERY_FILES|OPERATIONS_FILES,
+                required_jobs=frozenset({"schedule-probe","alerts"}),control_plane_get=control_plane_get)
+        except NativeScheduleProofBlocked as failure:
+            if str(failure)!="no_matching_vps_schedule_proof":
+                raise
+            return {"run":False,"reason":"waiting_verified_scheduler","paid_calls":0,"writes":0}
+    return {"run":True,"reason":"native_schedule_available" if proof.source_kind=="github_native" else "vps_schedule_available","source_run_id":proof.run_id,
             "source_sha":proof.source_sha,"paid_calls":0,"writes":0}

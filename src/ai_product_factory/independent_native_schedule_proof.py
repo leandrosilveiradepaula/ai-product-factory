@@ -24,6 +24,8 @@ class NativeScheduleProof:
     run_id: int
     source_sha: str
     source_blobs: dict[str, tuple[str, str]]
+    source_kind: str = "github_native"
+    attestation: dict | None = None
 
 
 def _require(cond: bool, code: str) -> None:
