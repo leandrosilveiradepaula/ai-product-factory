@@ -80,7 +80,7 @@ def reconcile_blocked_release_candidate(
     github_factory=github_factory or (lambda repository: GitHubRestAdapter(repository=repository))
     ci_verifier=ci_verifier or exact_sha_ci_state
     run=one(read,"factory_runs",
-        "id,task_id,status,branch_name,candidate_commit,metadata,lease_owner,lease_expires_at"
+        "id,task_id,status,branch_name,candidate_commit,metadata,lease_owner,lease_expires_at,journey_id"
         "&id=eq."+quote(run_id,safe="")+"&limit=2")
     metadata=run.get("metadata")
     previous=run.get("candidate_commit")
@@ -94,17 +94,26 @@ def reconcile_blocked_release_candidate(
             "blocked_run_not_recoverable")
     change_set=one(read,"factory_change_sets",
         "id,project_id,root_task_id,release_run_id,status,branch_name:integration_branch,"
-        "candidate_commit,metadata,lease_owner,lease_expires_at"
+        "candidate_commit,metadata,lease_owner,lease_expires_at,journey_id,source_commit"
         "&id=eq."+quote(metadata["change_set_id"],safe="")+"&limit=2")
     branch=change_set.get("branch_name")
     request=(change_set.get("metadata") or {}).get("integration_release_request")
+    journey_id=change_set.get("journey_id")
+    require(run.get("journey_id")==journey_id, "cross_journey_candidate_denied")
+    is_v2=journey_id is not None
+    if is_v2:
+        require(isinstance(journey_id,str) and UUID.fullmatch(journey_id) is not None
+                and branch=="factory/journey-"+journey_id,
+                "journey_candidate_branch_invalid")
+    else:
+        require(isinstance(branch,str) and branch.startswith("factory/change-set-"),
+                "legacy_candidate_branch_invalid")
     require(change_set.get("id")==metadata["change_set_id"]
             and change_set.get("release_run_id")==run_id
             and change_set.get("status")=="ci_pending"
             and change_set.get("root_task_id")==run.get("task_id")
             and change_set.get("candidate_commit")==previous
             and branch==run.get("branch_name")
-            and isinstance(branch,str) and branch.startswith("factory/change-set-")
             and change_set.get("lease_owner") is None
             and change_set.get("lease_expires_at") is None
             and isinstance(request,dict)
@@ -120,6 +129,42 @@ def reconcile_blocked_release_candidate(
             and project.get("project_kind") in ("existing","greenfield")
             and isinstance(repository,str) and REPOSITORY.fullmatch(repository) is not None,
             "inactive_or_invalid_target_project")
+    journey=None
+    if is_v2:
+        journey=one(read,"factory_journeys",
+            "id,project_id,request_id,state,execution_generation,policy_digest,binding,"
+            "binding_version,source_commit,candidate_commit,preview_merge_sha,production_release_sha"
+            "&id=eq."+quote(journey_id,safe="")+"&limit=2")
+        control=one(read,"factory_project_execution_controls",
+            "project_id,state,generation,version&project_id=eq."
+            +quote(change_set["project_id"],safe="")+"&limit=2")
+        binding=journey.get("binding")
+        require(journey.get("id")==journey_id and journey.get("project_id")==project["id"]
+                and journey.get("state")=="preview_verified"
+                and journey.get("candidate_commit")==previous
+                and journey.get("preview_merge_sha") is None
+                and journey.get("production_release_sha") is None
+                and journey.get("binding_version")==2
+                and control.get("project_id")==project["id"]
+                and control.get("state")=="running"
+                and type(control.get("generation")) is int and control["generation"]>0
+                and type(control.get("version")) is int and control["version"]>0
+                and metadata.get("execution_generation")==control["generation"]
+                and journey.get("execution_generation")==control["generation"]
+                and isinstance(journey.get("source_commit"),str)
+                and SHA.fullmatch(journey["source_commit"]) is not None
+                and change_set.get("source_commit")==journey["source_commit"]
+                and isinstance(binding,dict) and binding.get("journey_id")==journey_id
+                and binding.get("project_id")==project["id"]
+                and binding.get("request_id")==journey.get("request_id")
+                and binding.get("source_commit")==journey["source_commit"]
+                and binding.get("repository")==repository
+                and binding.get("policy_digest")==journey.get("policy_digest")
+                and binding.get("execution_generation")==control["generation"]
+                and binding.get("integration_branch")==branch
+                and binding.get("preview_base_ref")=="main"
+                and binding.get("release_base_ref")=="main",
+                "journey_preview_binding_revoked")
     report=one(read,"factory_release_reports",
         "run_id,project_id,status,candidate_commit,report"
         "&run_id=eq."+quote(run_id,safe="")+"&limit=2")
@@ -157,6 +202,20 @@ def reconcile_blocked_release_candidate(
                     for f in files),
             "candidate_history_or_path_policy_denied")
     require(github.get_branch_sha(branch)==new,"candidate_branch_moved")
+    main_sha=None
+    main_comparison=None
+    if is_v2:
+        main_sha=github.get_branch_sha("main")
+        require(isinstance(main_sha,str) and SHA.fullmatch(main_sha) is not None
+                and pr.base_sha==main_sha and main_sha!=new,
+                "journey_current_main_identity_invalid")
+        main_comparison=github.compare_commits(main_sha,new)
+        require(main_comparison.get("status")=="ahead"
+                and type(main_comparison.get("behind_by")) is int
+                and main_comparison["behind_by"]==0
+                and type(main_comparison.get("ahead_by")) is int
+                and 1<=main_comparison["ahead_by"]<=100,
+                "journey_candidate_does_not_include_current_main")
     ci=ci_verifier(github,new)
     require(isinstance(ci,dict)
             and ci.get("source")=="github_actions_checks"
@@ -183,8 +242,19 @@ def reconcile_blocked_release_candidate(
         "release_authorized":False,
         "target_pr_ci_still_required":True,
     }
+    rpc="factory_reconcile_policy_blocked_candidate_v1"
+    if is_v2:
+        require(again.base_sha==main_sha and github.get_branch_sha("main")==main_sha,
+                "journey_current_main_changed_before_reconciliation")
+        rpc="factory_reconcile_policy_blocked_journey_v2"
+        evidence.update(journey_id=journey_id,source_commit=journey["source_commit"],
+                        policy_digest=journey["policy_digest"],binding_version=2,
+                        execution_generation=control["generation"],control_version=control["version"],
+                        current_main_sha=main_sha,main_compare_status="ahead",
+                        main_behind_by=0,main_ahead_by=main_comparison["ahead_by"],
+                        new_specialist_approval_required=True,new_browser_evidence_required=True)
     store=store or SupabaseDeliveryStore()
-    result=store._rpc("factory_reconcile_policy_blocked_candidate_v1",{
+    result=store._rpc(rpc,{
         "p_change_set_id":change_set["id"],
         "p_run_id":run_id,"p_pr_number":pr_number,
         "p_previous_commit":previous,"p_new_commit":new,
@@ -199,4 +269,9 @@ def reconcile_blocked_release_candidate(
             and result.get("old_evidence_preserved") is True
             and result.get("new_specialist_approval_required") is True,
             "atomic_reconciliation_receipt_inconsistent")
+    if is_v2:
+        require(result.get("journey_id")==journey_id
+                and result.get("journey_state")=="executing"
+                and result.get("new_browser_evidence_required") is True,
+                "atomic_journey_reconciliation_receipt_inconsistent")
     return result

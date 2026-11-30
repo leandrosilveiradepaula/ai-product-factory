@@ -10,6 +10,11 @@ class Tests(unittest.TestCase):
   s=Store();e=BrowserEvidence("success","https://preview.example",("page_load","console_clean"))
   BrowserEvidenceRecorder(s).record(run_id="r1",evidence=e)
   self.assertEqual(s.evals[0]["eval_type"],"browser_e2e");self.assertEqual(s.audit[0]["event_type"],"preview.browser_evidence_recorded")
+ def test_candidate_sha_is_recorded_in_both_sources(self):
+  s=Store();e=BrowserEvidence("success","https://preview.example",("page_load",))
+  BrowserEvidenceRecorder(s,candidate_commit="a"*40).record(run_id="r1",evidence=e)
+  self.assertEqual(s.evals[0]["result"]["candidate_commit"],"a"*40)
+  self.assertEqual(s.audit[0]["payload"]["candidate_commit"],"a"*40)
  def test_failure_is_recorded_then_rejected(self):
   s=Store()
   with self.assertRaises(ValueError):BrowserEvidenceRecorder(s).record(run_id="r1",evidence=BrowserEvidence("failure","https://preview.example",detail="console error"))
