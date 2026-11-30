@@ -14,6 +14,10 @@ on:
       - "src/ai_product_factory/github_rest.py"
       - "src/ai_product_factory/supabase_runtime_queue.py"
       - "supabase/migrations/20261125132642_journey_v2_greenfield_planning_recovery.sql"
+      - "supabase/migrations/20261118162404_operator_blocked_work_recovery.sql"
+      - "supabase/migrations/20261118170616_blocked_recovery_trigger_function_acl.sql"
+      - "supabase/migrations/20261130191500_project_interrupted_work_restart_v3.sql"
+      - "scripts/verify_operator_journey_restart_postgres.py"
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -36,5 +40,8 @@ jobs:
         env:
           FACTORY_JOURNEY_BINDING_TEST_DSN: postgresql://postgres:postgres@localhost:5432/journey_binding_test
       - run: python scripts/verify_journey_v2_native_recovery_postgres.py
+        env:
+          FACTORY_JOURNEY_RECOVERY_TEST_DSN: postgresql://postgres:postgres@localhost:5432/journey_binding_test
+      - run: python scripts/verify_operator_journey_restart_postgres.py
         env:
           FACTORY_JOURNEY_RECOVERY_TEST_DSN: postgresql://postgres:postgres@localhost:5432/journey_binding_test

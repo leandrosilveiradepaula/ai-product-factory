@@ -16,7 +16,7 @@ export function ProjectControlForm({command,label,version,projectKey,action,reco
       ?"Iniciar o desenvolvimento deste projeto? A Factory poderá enfileirar tarefas e executar ações autorizadas pelos gates existentes."
       :command==="stop"
       ?"Parar este projeto? Nenhuma tarefa nova será assumida. Trabalhos já assumidos poderão concluir com segurança; a fila e o histórico serão preservados."
-      :recovery?"Reiniciar somente o reparo elegível? A Factory criará uma continuação auditável, preservando o trabalho anterior e os gates.":"Reiniciar este projeto? Uma nova geração de execução será autorizada, mantendo as tarefas pendentes e os gates existentes.")){
+      :recovery?"Reiniciar somente o trabalho elegível? A Factory retomará a etapa original ou uma continuação auditável, preservando o histórico e as autorizações.":"Reiniciar este projeto? Uma nova geração de execução será autorizada, mantendo as tarefas pendentes e os gates existentes.")){
       event.preventDefault();
       return;
     }

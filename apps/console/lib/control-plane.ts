@@ -100,18 +100,32 @@ export async function commandProjectExecution(projectKey:string,command:"start"|
          generation:result.generation as number,command:result.command as string,wakeStatus};
 }
 
-export type ProjectRecoveryEligibility={status:"eligible"|"not_eligible"|"unavailable";reason:string|null};
+export type ProjectRecoveryReceipt={status:"queued"|"recovering"|"completed"|"blocked";kind:"journey_planning_checkpoint"|"legacy_repair";historical:boolean;reason:string|null};
+export type ProjectRecoveryEligibility={status:"eligible"|"not_eligible"|"unavailable";reason:string|null;kind?:ProjectRecoveryReceipt["kind"];receipt?:ProjectRecoveryReceipt};
+function validProjectRecoveryReceipt(value:any):ProjectRecoveryReceipt|undefined{
+ if(!value||!["queued","recovering","completed","blocked"].includes(value.status)||
+    !["journey_planning_checkpoint","legacy_repair"].includes(value.kind)||typeof value.historical!=="boolean"||
+    (value.reason!==null&&typeof value.reason!=="string")||value.production_release_authorized!==false)return undefined;
+ return {status:value.status,kind:value.kind,historical:value.historical,reason:value.reason};
+}
 export async function getProjectRecoveryEligibility(projectId:string):Promise<ProjectRecoveryEligibility>{
  await requireConsoleOperator();
  const cfg=serverHeaders();
  const unavailable:ProjectRecoveryEligibility={status:"unavailable",reason:null};
  if(!cfg)return unavailable;
  try{
-  const response=await fetch(cfg.url+"/rest/v1/rpc/factory_blocked_recovery_eligibility_v2",{method:"POST",headers:{...cfg.headers,"Content-Type":"application/json"},body:JSON.stringify({p_project_id:projectId}),cache:"no-store"});
-  if(!response.ok)return unavailable;
+  const options={method:"POST",headers:{...cfg.headers,"Content-Type":"application/json"},body:JSON.stringify({p_project_id:projectId}),cache:"no-store" as const};
+  const [response,observed]=await Promise.all([
+   fetch(cfg.url+"/rest/v1/rpc/factory_project_recovery_eligibility_v3",options),
+   fetch(cfg.url+"/rest/v1/rpc/factory_project_recovery_receipt_v3",options),
+  ]);
+  if(!response.ok||!observed.ok)return unavailable;
   const result=await response.json();
-  if(result?.status==="eligible"&&typeof result.repair_id==="string")return{status:"eligible",reason:null};
-  if(result?.status==="not_eligible"&&typeof result.reason==="string")return{status:"not_eligible",reason:result.reason};
+  const rawReceipt=await observed.json();
+  const receipt=validProjectRecoveryReceipt(rawReceipt);
+  if(rawReceipt!==null&&!receipt)return unavailable;
+  if(result?.status==="eligible"&&["legacy_repair","journey_planning_checkpoint"].includes(result.kind)&&typeof result.target_id==="string")return{status:"eligible",reason:null,kind:result.kind,receipt};
+  if(result?.status==="not_eligible"&&typeof result.reason==="string")return{status:"not_eligible",reason:result.reason,receipt};
   return unavailable;
  }catch{return unavailable;}
 }
@@ -120,12 +134,12 @@ export async function restartBlockedProjectWork(projectKey:string,expectedVersio
  const operator=await requireConsoleOperator();
  if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(projectKey)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(commandId))throw new Error("Comando de recuperação inválido.");
  const cfg=getSupabaseServerConfig();if(!cfg)throw new Error("Control Plane indisponível.");
- const response=await fetch(cfg.url+"/rest/v1/rpc/factory_restart_blocked_work_v2",{method:"POST",headers:{...cfg.headers,"Content-Type":"application/json"},body:JSON.stringify({p_project_key:projectKey,p_command_id:commandId,p_expected_version:expectedVersion,p_actor_id:operator.userId}),cache:"no-store"});
- if(!response.ok)throw new Error("O reparo não é elegível ou o estado foi alterado. Atualize a página.");
+ const response=await fetch(cfg.url+"/rest/v1/rpc/factory_restart_interrupted_work_v3",{method:"POST",headers:{...cfg.headers,"Content-Type":"application/json"},body:JSON.stringify({p_project_key:projectKey,p_command_id:commandId,p_expected_version:expectedVersion,p_actor_id:operator.userId}),cache:"no-store"});
+ if(!response.ok)throw new Error("A recuperação não é elegível ou o estado foi alterado. Atualize a página.");
  const result=await response.json();
- if(!result||!["queued","claimed","recovering","completed","blocked"].includes(result.status)||typeof result.request_id!=="string"||typeof result.run_id!=="string"||typeof result.task_id!=="string")throw new Error("Recibo de recuperação inválido.");
+ if(!validProjectRecoveryReceipt(result)||result.command_id!==commandId||typeof result.request_id!=="string"||typeof result.run_id!=="string"||typeof result.task_id!=="string")throw new Error("Recibo de recuperação inválido.");
  let wakeStatus:"requested"|"failed"|"unconfigured"|"not_needed"="not_needed";
- if(result.status==="queued"){
+ if(result.status==="queued"&&result.idempotent===false){
   try{wakeStatus=await (await import("./project-control-wake-outbox")).deliverProjectControlWake(commandId);}
   catch{wakeStatus="failed";console.warn("blocked_work_recovery_wake_will_retry");}
  }

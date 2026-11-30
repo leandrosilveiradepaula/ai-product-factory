@@ -190,7 +190,13 @@ export default async function Project({params,searchParams}:{params:Promise<{key
  const oauthReady=isSupabaseOAuthConfigured();
  const hasPendingDatabase=databases.some(db=>db.status==="pending_access");
  const observedBlocker=p.pendingRun&&p.wakeEvidence?.blockerCode?p.wakeEvidence.blockerCode:null;
- const focusedControlAction=controlNextAction(executionControl.state);
+ const canRecover=executionControl.state==="running"&&recoveryEligibility.status==="eligible";
+ const recoveryReceipt=recoveryEligibility.receipt;
+ const focusedControlAction=canRecover?{
+  title:"Retomar desenvolvimento interrompido",
+  body:"O trabalho original está preservado. Reiniciar recupera a etapa elegível sem criar outro desenvolvimento.",
+  href:"#project-control",label:"Reiniciar desenvolvimento",
+ }:controlNextAction(executionControl.state);
  const controlWake=await getProjectControlWakeStatus(p.id);
  const action=focusedControlAction|| (observedBlocker?{
    title:observedBlocker==="budget_exhausted"?"Execução pausada: limite do modelo atingido":"Execução pausada: dependência do modelo",
@@ -222,9 +228,9 @@ export default async function Project({params,searchParams}:{params:Promise<{key
     <button className="primary" type="submit">Verificar acesso da GitHub App</button>
    </form>
   </div>:null}
-  <PageHeader eyebrow="Projeto" title={p.name} subtitle={p.repository||p.key} actions={<>{executionControl.state==="running"?<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded?"secondary":"primary"}>Solicitar alteração</ActionLink>:null}<details className="projectMoreActions"><summary>Mais opções</summary><div className="projectMoreActionsMenu"><ActionLink href="/queue">Ver fila de trabalho</ActionLink>{p.kind==="existing"&&executionControl.state==="running"?<form action={reconcileProject}><input type="hidden" name="project_key" value={p.key}/><button type="submit" className="linkButton">Reconciliar projeto</button></form>:null}</div></details></>}/>
+  <PageHeader eyebrow="Projeto" title={p.name} subtitle={p.repository||p.key} actions={<>{executionControl.state==="running"?<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded||canRecover?"secondary":"primary"}>Solicitar alteração</ActionLink>:null}<details className="projectMoreActions"><summary>Mais opções</summary><div className="projectMoreActionsMenu"><ActionLink href="/queue">Ver fila de trabalho</ActionLink>{p.kind==="existing"&&executionControl.state==="running"?<form action={reconcileProject}><input type="hidden" name="project_key" value={p.key}/><button type="submit" className="linkButton">Reconciliar projeto</button></form>:null}</div></details></>}/>
   <section className="section" id="project-control" aria-label="Controle de execução do projeto" data-control-state={executionControl.state} data-work-observation={workObservation} data-recovery-eligibility={recoveryEligibility.status}>
-   <div className="card denseStack"><strong>Execução do projeto: {executionControl.state==="draft"?"Não iniciado":executionControl.state==="running"?(workObservation==="running"?"Desenvolvendo":workObservation==="recorded"?"Pedido na fila":workObservation==="idle"?"Sem execução ativa":"Execução não verificável"):executionControl.state==="pausing"?"Pausando":executionControl.state==="paused"?"Pausado":executionControl.state==="stopping"?"Parando":executionControl.state==="unavailable"?"Aguardando ativação segura":"Parado"}</strong>
+   <div className="card denseStack"><strong>Execução do projeto: {executionControl.state==="draft"?"Não iniciado":executionControl.state==="running"?(workObservation==="running"?"Desenvolvendo":workObservation==="recorded"?"Pedido na fila":canRecover?"Desenvolvimento interrompido":workObservation==="idle"?"Sem execução ativa":"Execução não verificável"):executionControl.state==="pausing"?"Pausando":executionControl.state==="paused"?"Pausado":executionControl.state==="stopping"?"Parando":executionControl.state==="unavailable"?"Aguardando ativação segura":"Parado"}</strong>
     <p>{workObservation==="running"?"Existe trabalho assumido por um worker.":workObservation==="recorded"?"O pedido foi registrado, mas ainda não foi assumido.":workObservation==="unavailable"?"O estado do worker não pôde ser confirmado.":"Nenhuma execução ativa foi comprovada nesta consulta."}</p>
     <div className="actions">{([
      ["draft","start","Iniciar projeto"],["running","pause","Pausar"],["running","stop","Parar"],
@@ -234,7 +240,10 @@ export default async function Project({params,searchParams}:{params:Promise<{key
       <ProjectControlForm key={command} projectKey={p.key} command={command}
         version={executionControl.version} label={label} recovery={command==="restart"&&executionControl.state==="running"} action={command==="restart"&&executionControl.state==="running"?restartBlockedWork:controlProject}/>
     )}</div>
+    {canRecover?<p role="status">A Factory encontrou uma etapa recuperável. O comando Reiniciar preserva a jornada e as decisões anteriores.</p>:null}
+    {recoveryReceipt?<p role="status" data-recovery-receipt={recoveryReceipt.status}>{recoveryReceipt.historical?"Histórico de retomada: ":"Última retomada: "}{({queued:"Solicitação registrada; ainda não assumida",recovering:"Etapa em recuperação com execução confirmada",completed:"Etapa de recuperação concluída",blocked:"Recuperação interrompida"})[recoveryReceipt.status]}. Isso não significa aprovação de release.</p>:null}
     {recoveryEligibility.reason==="previous_recovery_requires_new_evidence"?<p role="status">A tentativa de recuperação anterior precisa de nova evidência antes de ser repetida.</p>:null}
+    {["journey_requires_specialized_recovery","journey_checkpoint_not_unique","journey_checkpoint_lineage_invalid","journey_checkpoint_incomplete","ambiguous_recovery_target"].includes(recoveryEligibility.reason||"")?<p role="status">O trabalho está preservado, mas exige diagnóstico técnico antes de ser retomado. Nenhum reinício automático foi autorizado.</p>:null}
     {controlWake?<p role="status">Acionamento: {controlWake.status==="dispatched"?"Sinal aceito pelo GitHub":controlWake.status==="observed"?"Scheduler observou o pedido":controlWake.status==="pending"?"Nova tentativa agendada":controlWake.status==="claimed"?"Tentativa em andamento":controlWake.status==="suppressed"?"Invalidado por pausa/parada":controlWake.status==="exhausted"?"Tentativas esgotadas":"Aguardando"} · tentativas {controlWake.attempts}. Isto não comprova execução de modelo ou conclusão da tarefa.</p>:null}
      {executionControl.state==="unavailable"?<p role="alert">O controle de execução não está disponível. Nenhum comando foi liberado; verifique a ativação da migração e as permissões do Control Plane.</p>:null}
     {["pausing","stopping"].includes(executionControl.state)?<p role="status">Aguardando conclusão segura dos trabalhos em andamento. Nenhuma tarefa nova deve ser iniciada.</p>:null}
