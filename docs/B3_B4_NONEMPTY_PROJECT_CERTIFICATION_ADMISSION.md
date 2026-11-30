@@ -25,7 +25,7 @@ selectors.
 The post-CI certifier 46514133680 attempted persistence before exact
 authenticated capture completed and failed on missing Console source.
 A read-only admission step now defers only when official first-attempt
-same-SHA main capture is genuinely in progress. The existing successful
+same-SHA main push capture is genuinely in progress. The existing successful
 visual completion trigger remains the continuation; absent, failed or
 completed sources still enter the existing strict proof checks. An
 admission receipt grants no certificate, no release, no model call, no

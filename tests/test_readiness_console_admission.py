@@ -36,7 +36,7 @@ class ConsoleCaptureAdmissionTests(unittest.TestCase):
             self.assertTrue(out["run"])
             self.assertFalse(out["certification_granted"])
     def test_untrusted_or_ambiguous_input_fails_closed(self):
-        for rows in ([capture(head_sha="b"*40)],[capture(event="pull_request")],
+        for rows in ([capture(head_sha="b"*40)],[capture(event="pull_request")],[capture(event="workflow_dispatch")],
                      [capture(repository={"full_name":"other/repo"})],[capture(),capture()],
                      [capture("in_progress","success")]):
             with self.assertRaises(ValueError): self.decision(rows)

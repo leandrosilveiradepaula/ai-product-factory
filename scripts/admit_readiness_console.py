@@ -20,9 +20,9 @@ def main():
         event=event, github_get=lambda path: github_read(token, path))
     content = json.dumps(decision, sort_keys=True)
     print(content)
-    (Path(os.environ["RUNNER_TEMP"])/"factory-readiness-console-admission.json").write_text(content+"\\n", encoding="utf-8")
+    (Path(os.environ["RUNNER_TEMP"])/"factory-readiness-console-admission.json").write_text(content+"\n", encoding="utf-8")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        output.write("run="+("true" if decision["run"] else "false")+"\\n")
+        output.write("run="+("true" if decision["run"] else "false")+"\n")
     return 0
 
 if __name__ == "__main__":

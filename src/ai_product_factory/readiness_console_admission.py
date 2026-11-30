@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from .visual_ci_source_bridge import REPOSITORY, REFRESH, REFRESH_PATH, VISUAL, VISUAL_PATH
 
-SHA = re.compile(r"[0-9a-f]{40}\\Z")
+SHA = re.compile(r"[0-9a-f]{40}\Z")
 VALIDATE_PATH = ".github/workflows/validate.yml"
 ACTIVE = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
 
@@ -34,22 +34,26 @@ def console_capture_decision(*, repository, assessed_commit, event, github_get):
     if not isinstance(main, dict) or (main.get("object") or {}).get("sha") != assessed_commit:
         raise ValueError("console_admission_main_moved")
     query = (prefix + "/actions/workflows/authenticated-visual-evidence.yml/runs"
-             "?branch=main&head_sha=" + assessed_commit + "&per_page=20")
+             "?branch=main&event=push&head_sha=" + assessed_commit + "&per_page=20")
     response = github_get(query)
     rows = response.get("workflow_runs") if isinstance(response, dict) else None
     count = response.get("total_count") if isinstance(response, dict) else None
     if not isinstance(rows, list) or type(count) is not int or not 0 <= count == len(rows) <= 20:
         raise ValueError("console_admission_inventory_unavailable")
     active = []
+    seen = set()
     successful = False
     for row in rows:
         if (not isinstance(row, dict) or row.get("name") != VISUAL or row.get("path") != VISUAL_PATH
                 or row.get("head_sha") != assessed_commit or row.get("head_branch") != "main"
-                or row.get("event") not in ("push", "workflow_dispatch")
+                or row.get("event") != "push"
                 or not isinstance(row.get("repository"), dict)
                 or row["repository"].get("full_name") != repository
                 or type(row.get("id")) is not int or row["id"] <= 0):
             raise ValueError("console_admission_capture_unbound")
+        if row["id"] in seen:
+            raise ValueError("console_admission_capture_duplicate")
+        seen.add(row["id"])
         # Ignore reruns: their run ID is prohibited by the visual broker.
         if row.get("run_attempt") != 1:
             continue
@@ -62,8 +66,6 @@ def console_capture_decision(*, repository, assessed_commit, event, github_get):
             successful |= row.get("conclusion") == "success"
         else:
             raise ValueError("console_admission_capture_state_invalid")
-    if len(active) != len(set(active)):
-        raise ValueError("console_admission_capture_duplicate")
     receipt = {"assessed_commit": assessed_commit, "paid_calls": 0, "writes": 0,
                "certification_granted": False}
     if active and not successful:

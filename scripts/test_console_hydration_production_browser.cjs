@@ -1018,7 +1018,7 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         assert.equal(geometry.rows.length,2);
         assert.ok(geometry.scroll<=width+2,JSON.stringify(geometry));
         for(const row of geometry.rows){
-          assert.ok(row.titleWidth>=row.rowWidth*(width<=860?.9:.25),JSON.stringify(geometry));
+          assert.ok(row.titleWidth>=row.rowWidth*(width <= 860 ? .9 : .25),JSON.stringify(geometry));
           assert.ok(row.textContained&&row.childrenContained,JSON.stringify(geometry));
         }
         await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
