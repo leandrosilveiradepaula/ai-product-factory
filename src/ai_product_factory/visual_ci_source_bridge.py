@@ -13,6 +13,8 @@ REPOSITORY="leandrosilveiradepaula/ai-product-factory"
 SHA=re.compile(r"[0-9a-f]{40}$")
 VISUAL="Authenticated Console visual evidence"
 VISUAL_PATH=".github/workflows/authenticated-visual-evidence.yml"
+REFRESH="Control Plane OIDC preflight"
+REFRESH_PATH=".github/workflows/control-plane-oidc-preflight.yml"
 VALIDATION_PATH=".github/workflows/validate.yml"
 
 
@@ -36,10 +38,11 @@ def bind_exact_ci_source(*, repository: str, assessed_commit: str,
         # The existing source verifiers consume the actual CI event and
         # independently verify it. No substitution is needed or allowed.
         return None
+    refresh=upstream.get("name")==REFRESH
     if not all((
-        upstream.get("name")==VISUAL,
-        upstream.get("path")==VISUAL_PATH,
-        upstream.get("event") in ("workflow_dispatch", "push"),
+        upstream.get("name") in (VISUAL, REFRESH),
+        upstream.get("path")== (REFRESH_PATH if refresh else VISUAL_PATH),
+        upstream.get("event") in (("schedule", "workflow_dispatch") if refresh else ("workflow_dispatch", "push")),
         upstream.get("head_sha")==assessed_commit,
         upstream.get("head_branch")=="main",
         upstream.get("run_attempt")==1,
@@ -60,6 +63,16 @@ def bind_exact_ci_source(*, repository: str, assessed_commit: str,
         )
     ) or (visual.get("repository") or {}).get("full_name")!=repository:
         raise VisualCIBindingBlocked("ci_bridge_visual_run_unbound")
+    if refresh:
+        source=github_get(prefix+"/actions/runs/"+str(upstream["id"])+"/jobs?per_page=100")
+        jobs=source.get("jobs") if isinstance(source,dict) else None
+        if (not isinstance(jobs,list) or not 1<=len(jobs)<=100
+            or source.get("total_count")!=len(jobs)
+            or not any(isinstance(job,dict) and job.get("name")=="preflight"
+                       and job.get("run_id")==upstream["id"] and job.get("head_sha")==assessed_commit
+                       and job.get("status")=="completed" and job.get("conclusion")=="success"
+                       for job in jobs)):
+            raise VisualCIBindingBlocked("ci_bridge_refresh_preflight_unverified")
     ci=github_get(prefix+"/actions/runs/"+str(validation_run_id))
     if not isinstance(ci,dict) or not all((
         ci.get("id")==validation_run_id,

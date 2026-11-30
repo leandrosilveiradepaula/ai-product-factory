@@ -24,6 +24,8 @@ OWNER_WORKFLOW = ".github/workflows/autonomous-runner.yml"
 # 2026-11-15 run 43707075595; immutable GitHub run and blob checks remain mandatory.
 REQUIRED_JOBS = frozenset({"schedule-probe", "alerts"})
 SOURCE_FILES = frozenset({
+    ".github/workflows/autonomous-runner.yml",
+    "src/ai_product_factory/schedule_probe.py",
     "src/ai_product_factory/runtime_cli.py",
     "src/ai_product_factory/operational_alerts.py",
     "src/ai_product_factory/github_alert_adapter.py",

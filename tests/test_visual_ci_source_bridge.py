@@ -44,6 +44,25 @@ class ExactCIVisualBridgeTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(VisualCIBindingBlocked):
                 resolve({**visual,**changes}, data)
 
+    def test_trusted_preflight_refresh_reuses_only_real_exact_main_ci(self):
+        visual,data=fixture()
+        source={**visual,"name":"Control Plane OIDC preflight",
+                "path":".github/workflows/control-plane-oidc-preflight.yml","event":"schedule"}
+        data[P+"/actions/runs/"+str(VID)]=source.copy()
+        jobs_path=P+"/actions/runs/"+str(VID)+"/jobs?per_page=100"
+        data[jobs_path]={"total_count":1,"jobs":[dict(name="preflight",run_id=VID,
+            head_sha=SHA,status="completed",conclusion="success")]}
+        self.assertEqual(resolve(source,data)["workflow_run"]["id"],RID)
+        source["event"]="workflow_dispatch"
+        data[P+"/actions/runs/"+str(VID)]["event"]="workflow_dispatch"
+        self.assertEqual(resolve(source,data)["workflow_run"]["id"],RID)
+        for bad in ({"event":"push"},{"head_sha":"b"*40},{"path":"fake"},
+                    {"conclusion":"failure"},{"run_attempt":2}):
+            with self.subTest(bad=bad),self.assertRaises(VisualCIBindingBlocked):
+                resolve({**source,**bad},data)
+        data[jobs_path]["jobs"][0]["conclusion"]="skipped"
+        with self.assertRaises(VisualCIBindingBlocked): resolve(source,data)
+
     def test_validate_event_never_substituted(self):
         visual,_=fixture()
         self.assertIsNone(resolve({**visual,"name":"validate"}))

@@ -163,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
     github_get = _github_get(token)
     event_path = os.environ.get('GITHUB_EVENT_PATH')
     verified_ci_event = None
-    if args.authenticated_console_run_id is not None:
+    refresh_event = False
+    if args.require_verified_baseline and event_path:
+        actual_event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+        refresh_event = (actual_event.get("workflow_run") or {}).get("name") == "Control Plane OIDC preflight"
+    if args.authenticated_console_run_id is not None or refresh_event:
         if not event_path:
             raise CertificationEvidenceError('ci_bridge_event_path_missing')
         event_payload = json.loads(Path(event_path).read_text(encoding='utf-8'))

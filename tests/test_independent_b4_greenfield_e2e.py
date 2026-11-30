@@ -297,6 +297,66 @@ class B4FullJourneyReleaseGate(unittest.TestCase):
                         control_plane_get=fixture.cp,
                     )
 
+
+    def subsequent_fixture(self):
+        f=released_fixture()
+        next_run="99999999-9999-4999-8999-999999999999"
+        next_task="88888888-8888-4888-8888-888888888889"
+        next_candidate="e"*40
+        next_merge="f"*40
+        f.tables["factory_project_state_snapshots"][-1]["created_at"]="2026-11-17T18:08:13+00:00"
+        f.tables["factory_runs"].append(dict(id=next_run,status="merged",candidate_commit=next_merge,task_id=next_task))
+        f.tables["factory_change_sets"].append(dict(id="12345678-1234-4234-8234-123456789abc",
+            project_id=PID,release_run_id=next_run,status="completed",root_task_id=next_task,
+            candidate_commit=next_candidate,metadata={"release":{"run_id":next_run,"merge_sha":next_merge,"observed":True}}))
+        f.tables["factory_release_reports"].append(dict(id="12345678-1234-4234-8234-123456789abd",
+            project_id=PID,run_id=next_run,status="released",candidate_commit=next_candidate,
+            report=dict(merge_sha=next_merge,released_by="observed_manual_merge")))
+        for row in f.tables["factory_audit_events"]: row["run_id"]=RUN
+        f.tables["factory_audit_events"].append(dict(id=6,event_type="release.human_merge_observed",
+            run_id=next_run,payload={"merge_sha":next_merge}))
+        f.tables["factory_project_state_snapshots"].append(dict(
+            id="12345678-1234-4234-8234-123456789abe",project_id=PID,run_id=next_run,
+            observed_stage="operations",evidence=[{"type":"human_release","merge_sha":next_merge}],
+            source_status={"release":"merged"},created_at="2026-11-30T16:58:16+00:00"))
+        f.tables["factory_projects"][0]["manifest"]["last_release"]=dict(
+            run_id=next_run,merge_sha=next_merge,source="observed_human_merge")
+        def scoped(path):
+            table, query=path.split("?",1)
+            rows=copy.deepcopy(f.tables[table])
+            from urllib.parse import parse_qs
+            for k, vals in parse_qs(query).items():
+                if k in ("id","run_id","release_run_id","project_id","observed_stage") and vals[0].startswith("eq."):
+                    rows=[row for row in rows if row.get(k)==vals[0][3:]]
+            return rows
+        return f,next_run,next_merge,scoped
+
+    def test_subsequent_human_release_preserves_historical_critical_journey(self):
+        proof=released_fixture().verify()
+        f,rid,sha,scoped=self.subsequent_fixture()
+        result=verify_b4_critical_journeys(e2e=proof,crm_traceability=verified_crm(),control_plane_get=scoped)
+        self.assertEqual(result.retained_receipt["human_merge_sha"],MERGE)
+        self.assertEqual(result.retained_receipt["current_release_merge_sha"],sha)
+        self.assertEqual(result.retained_receipt["current_release_run_id"],rid)
+        self.assertTrue(result.retained_receipt["historical_journey_preserved"])
+
+    def test_invalid_subsequent_release_cannot_inherit_historical_pass(self):
+        proof=released_fixture().verify()
+        for mutate in (
+            lambda f:f.tables["factory_runs"][-1].update(status="awaiting_release"),
+            lambda f:f.tables["factory_change_sets"][-1].update(project_id="other"),
+            lambda f:f.tables["factory_change_sets"][-1]["metadata"]["release"].update(observed=False),
+            lambda f:f.tables["factory_release_reports"][-1]["report"].update(released_by="automatic_merge"),
+            lambda f:f.tables["factory_audit_events"].pop(),
+            lambda f:f.tables["factory_project_state_snapshots"].pop(),
+            lambda f:f.tables["factory_project_state_snapshots"][-1].update(created_at="2026-11-01T00:00:00Z"),
+            lambda f:f.tables["factory_project_state_snapshots"].pop(1),
+            lambda f:f.tables["factory_projects"][0]["manifest"]["last_release"].update(merge_sha="0"*40),
+        ):
+            f,_,_,scoped=self.subsequent_fixture(); mutate(f)
+            with self.subTest(mutate=mutate), self.assertRaises(B4GreenfieldE2EBlocked):
+                verify_b4_critical_journeys(e2e=proof,crm_traceability=verified_crm(),control_plane_get=scoped)
+
     def test_crm_source_must_be_exact_trusted_criterion(self):
         fixture=released_fixture()
         proof=fixture.verify()
