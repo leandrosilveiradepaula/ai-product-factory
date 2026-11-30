@@ -984,7 +984,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
  .homeProjectGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:860px){
- .consoleShell{grid-template-rows:auto auto minmax(0,1fr);align-content:start;padding-bottom:0}
+ /* Preserve the device safe area without reserving space for an overlay. */
+ .consoleShell{grid-template-rows:auto auto minmax(0,1fr);align-content:start;padding-bottom:env(safe-area-inset-bottom)}
  .sidebar{position:relative;height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:8px 14px}
  .brandBlock{padding:5px 0;min-height:46px}
  .brandMark{flex:0 0 32px}
