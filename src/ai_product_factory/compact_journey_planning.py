@@ -47,6 +47,11 @@ def released_source_history(context: dict) -> dict | None:
     return old
 
 
+class StaleReleasedPlanReplay(ValueError):
+    def __init__(self):
+        super().__init__("released source historical implementation plan replay")
+
+
 def assert_fresh_released_plan(output: dict, context: dict) -> None:
     old = released_source_history(context)
     if old is None:
@@ -56,9 +61,13 @@ def assert_fresh_released_plan(output: dict, context: dict) -> None:
     # formatting, order, and risk labels when comparing the recipe.
     fields=("task_key","title","description","scope_keys","acceptance_criteria")
     historical=[tuple(t.get(k) for k in fields) for t in old["tasks"] if isinstance(t,dict)]
+    origin=context.get("_verified_resume_origin")
+    superseded_titles=(origin.get("superseded_plan_titles", [])
+                       if isinstance(origin,dict) and origin.get("source_failure")=="stale_released_plan" else [])
     for task in output.get("tasks", []):
-        if isinstance(task,dict) and tuple(task.get(k) for k in fields) in historical:
-            raise ValueError("released source historical implementation plan replay")
+        if isinstance(task,dict) and (tuple(task.get(k) for k in fields) in historical
+                or task.get("title") in superseded_titles):
+            raise StaleReleasedPlanReplay()
 
 
 def compact_context(context: dict) -> dict:
@@ -118,6 +127,8 @@ def compact_objective(*, retry: bool = False) -> str:
         "not a task list. Compare the current exact-SHA source with the CURRENT request "
         "and describe the specific still-missing behavior and current supporting source path "
         "in each new task. Do not repeat an old implementation recipe. "
+        "When a verified recovery lists superseded_plan_titles, do not reuse those titles: "
+        "use a specific title for the newly substantiated gap, not a renamed historical recipe. "
         "An existing versioned migration inventory is read-only existence evidence, "
         "not proof of application or an invitation to rewrite it. "
         "Use concrete code changes only for source-supported gaps in the authorized "

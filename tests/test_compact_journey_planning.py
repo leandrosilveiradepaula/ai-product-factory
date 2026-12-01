@@ -159,6 +159,24 @@ class CompactPlanningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"historical implementation plan replay"):
             handler(provider).execute(item,"planning")
 
+    def test_released_plan_replay_retries_once_only_on_metered_free_lane(self):
+        for scenario in ("success","again","paid"):
+            queue=Queue()
+            queue.item.context["manifest"]["engineering_plan"]=copy.deepcopy(PLAN)
+            queue.item.context["manifest"]["last_release"]={"source":"observed_human_merge",
+                                                           "merge_sha":SHA,"run_id":"release"}
+            queue.item.context["current_state_facts"]["global_product_readiness"]={
+                "merge_sha":SHA,"release_run_id":"release","report_verified":True}
+            revised=copy.deepcopy(PLAN)
+            revised["tasks"][0]["description"]="Add new source-supported generation action."
+            raw=Provider([result(json.dumps(PLAN)),result(json.dumps(PLAN if scenario=="again" else revised))])
+            rate=Decimal("0.01") if scenario=="paid" else Decimal(0)
+            ledger=Ledger()
+            provider=MeteredPrivateProvider(raw,PrivatePricing(rate,rate),store=ledger,reserve=Decimal("0.5"))
+            outcome=RuntimeWorker(queue=queue,handler=handler(provider),worker_id="worker").run_once()
+            self.assertEqual(len(raw.requests),1 if scenario=="paid" else 2)
+            self.assertEqual(outcome.status,WorkStatus.COMPLETED if scenario=="success" else WorkStatus.FAILED)
+
     def test_complete_fenced_json_and_invalid_partial_outputs(self):
         self.assertEqual(decode_product_stage_object(result("```json\n{\"tasks\":[]}\n```"), "planning"),
                          {"tasks": []})

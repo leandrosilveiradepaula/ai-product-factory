@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
+from .compact_journey_planning import StaleReleasedPlanReplay
 from .product_stage_output_contract import (
     assert_executed_product_stage_output, PlanningNoActionableWork,
     ProductStageOutputTruncated,
@@ -140,7 +141,7 @@ class RuntimeWorker:
                     recorder(item, stage, "started")
                 try:
                     output = self.handler.execute(item, stage)
-                except ProductStageOutputTruncated as exc:
+                except (ProductStageOutputTruncated, StaleReleasedPlanReplay) as exc:
                     retry = getattr(self.handler, "retry_truncated_planning", None)
                     if stage != "planning" or not callable(checkpoint) or not callable(retry):
                         raise
