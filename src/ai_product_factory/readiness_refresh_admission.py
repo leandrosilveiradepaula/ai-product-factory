@@ -6,7 +6,7 @@ call is created by this module.
 """
 import os
 from urllib.parse import quote
-from .independent_vps_schedule_proof import select_vps_schedule_proof, PUBLIC_KEY
+from .independent_vps_schedule_proof import select_vps_schedule_proof, PUBLIC_KEY, VpsScheduleProofBlocked
 from .visual_ci_source_bridge import REFRESH_NAMES, bind_exact_ci_source
 from .independent_native_schedule_proof import NativeScheduleProofBlocked, select_native_schedule_proof
 from .independent_recovery_evidence import SOURCE_FILES as RECOVERY_FILES
@@ -51,6 +51,7 @@ def refresh_decision(*, repository, assessed_commit, event, validation_run_id, g
         except NativeScheduleProofBlocked as failure:
             if str(failure)!="no_matching_vps_schedule_proof":
                 raise
-            return {"run":False,"reason":"waiting_verified_scheduler","paid_calls":0,"writes":0}
+            return {"run":False,"reason":"waiting_verified_scheduler","paid_calls":0,"writes":0,
+                    "vps_rejections":list(failure.rejections) if isinstance(failure,VpsScheduleProofBlocked) else []}
     return {"run":True,"reason":"native_schedule_available" if proof.source_kind=="github_native" else "vps_schedule_available","source_run_id":proof.run_id,
             "source_sha":proof.source_sha,"paid_calls":0,"writes":0}

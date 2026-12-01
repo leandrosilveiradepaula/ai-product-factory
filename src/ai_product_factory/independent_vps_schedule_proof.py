@@ -50,7 +50,11 @@ REQUIRED_STEPS = {
 
 
 class VpsScheduleProofBlocked(NativeScheduleProofBlocked):
-    pass
+    def __init__(self, code, *, rejections=()):
+        super().__init__(code)
+        # Only bounded, internal reason codes. Never print raw provider
+        # response, exception body, signed payload, URL or credential.
+        self.rejections=tuple(sorted(set(rejections)))[:32]
 
 
 def require(condition, code):
@@ -166,17 +170,23 @@ def verify_control_plane(p, run, control_plane_get):
             "vps_control_plane_receipt_missing")
     row=rows[0]
     payload=row.get("payload")
-    require(isinstance(row.get("id"),str) and row.get("actor_type")=="system"
+    # factory_audit_events.id is PostgreSQL bigint (PostgREST JSON number),
+    # NOT a UUID. Preserve the exact durable ID; reject bool/string/float,
+    # zero, negative values and integers outside the signed bigint range.
+    audit_id=row.get("id")
+    require(type(audit_id) is int and 0<audit_id<2**63,"vps_control_plane_audit_id_invalid")
+    require(row.get("actor_type")=="system"
             and row.get("actor_ref")=="schedule-probe"
             and row.get("event_type")=="schedule_probe.observed"
-            and isinstance(payload,dict) and payload.get("github_run_id")==p["run_id"]
+            and isinstance(payload,dict)
+            and type(payload.get("github_run_id")) is int and payload["github_run_id"]==p["run_id"]
             and payload.get("github_sha")==p["source_sha"]
-            and payload.get("github_run_attempt")==1
+            and type(payload.get("github_run_attempt")) is int and payload["github_run_attempt"]==1
             and payload.get("github_event_name")=="workflow_dispatch"
             and type(payload.get("work_detected")) is bool
             and timestamp(run.get("created_at"))<=timestamp(row.get("created_at"))
             <=timestamp(run.get("updated_at"))+30,"vps_control_plane_receipt_unbound")
-    return row["id"]
+    return audit_id
 
 
 def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
@@ -200,12 +210,13 @@ def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
         "?event=workflow_dispatch&status=success&branch=main&head_sha="+assessed_commit+"&per_page=30")
     rows=listing.get("workflow_runs") if isinstance(listing,dict) else None
     require(isinstance(rows,list) and len(rows)<=30,"vps_attestation_inventory_invalid")
+    rejected=set()
     for row in rows:
-        if (not isinstance(row,dict) or row.get("display_title")!=VPS_REFRESH
-                or not is_refresh_source(row)):
+        if not isinstance(row,dict) or row.get("display_title")!=VPS_REFRESH:
             continue
         rid=row.get("id")
-        if type(rid) is not int or rid<=0:
+        if not is_refresh_source(row) or type(rid) is not int or rid<=0:
+            rejected.add("vps_attestation_identity_invalid")
             continue
         try:
             exact=github_get(prefix+"/actions/runs/"+str(rid))
@@ -242,6 +253,12 @@ def select_vps_schedule_proof(*, repository, assessed_commit, github_get,
                 source_kind="vps_systemd",attestation={"attestation_run_id":rid,
                 "artifact_id":matching[0]["id"],"audit_event_id":receipt_id,
                 "signed_envelope":envelope})
-        except (VpsScheduleProofBlocked,ValueError,RuntimeError,OSError,KeyError,TypeError):
-            continue
-    raise VpsScheduleProofBlocked("no_matching_vps_schedule_proof")
+        except VpsScheduleProofBlocked as exc:
+            code=str(exc)
+            rejected.add(code if re.fullmatch(r"vps_[a-z_]{1,80}",code)
+                         else "vps_candidate_rejected")
+        except (ValueError,RuntimeError,OSError,KeyError,TypeError):
+            rejected.add("vps_candidate_read_unavailable")
+    if not rejected:
+        rejected.add("vps_attestation_inventory_empty")
+    raise VpsScheduleProofBlocked("no_matching_vps_schedule_proof",rejections=rejected)

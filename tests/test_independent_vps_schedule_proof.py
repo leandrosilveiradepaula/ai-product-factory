@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from urllib.parse import parse_qs
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +22,11 @@ from ai_product_factory.independent_vps_schedule_proof import (
 )
 from ai_product_factory.visual_ci_source_bridge import REFRESH, VPS_REFRESH, REFRESH_WORKFLOW_ID
 from ai_product_factory.schedule_probe import SupabaseScheduleProbe
+from ai_product_factory.independent_recovery_evidence import verify_recovery_alerting, SOURCE_FILES as RECOVERY_FILES
+from ai_product_factory.independent_operations_evidence import verify_operations_runbook, SOURCE_FILES as OPERATIONS_FILES
+from ai_product_factory.readiness_refresh_admission import refresh_decision
+from ai_product_factory.visual_ci_source_bridge import bind_exact_ci_source
+from ai_product_factory.product_readiness_certification import _externally_verified_claim
 
 ROOT=Path(__file__).resolve().parents[1]
 SPEC=importlib.util.spec_from_file_location("vps_signed_launcher",ROOT/"scripts/dispatch_factory_vps_wake.py")
@@ -84,7 +90,7 @@ class VpsProofTests(unittest.TestCase):
             REPO+"/git/ref/heads/main":{"object":{"sha":SHA}},
             REPO+"/git/trees/"+SHA+"?recursive=1":{"truncated":False,"tree":[
                 {"path":f,"type":"blob","mode":"100644","sha":BLOB}
-                for f in sorted(SOURCE_FILES|BOUND_FILES)]},
+                for f in sorted(SOURCE_FILES|BOUND_FILES|RECOVERY_FILES|OPERATIONS_FILES)]},
             REPO+"/actions/workflows/control-plane-oidc-preflight.yml/runs?event=workflow_dispatch&status=success&branch=main&head_sha="+SHA+"&per_page=30":{
                 "workflow_runs":[attestation]},
             REPO+"/actions/runs/"+str(SOURCE):source,
@@ -95,7 +101,10 @@ class VpsProofTests(unittest.TestCase):
                 "total_count":1,"artifacts":[{"name":"factory-vps-wake-proof-"+str(ATTESTATION),
                      "id":1001,"expired":False,"size_in_bytes":500}]},
         }
-        cp=[{"id":"00000000-0000-4000-8000-000000000001","actor_type":"system",
+        # Production wire shape observed on 30 Nov: a positive JSON integer
+        # for factory_audit_events.id, not a UUID. This is a synthetic test
+        # row and ephemeral signing key, never a production certificate.
+        cp=[{"id":21420,"actor_type":"system",
              "actor_ref":"schedule-probe","event_type":"schedule_probe.observed",
              "created_at":iso(NOW+10),"payload":{"github_run_id":SOURCE,"github_sha":SHA,
                   "github_run_attempt":1,"github_event_name":"workflow_dispatch","work_detected":False}}]
@@ -114,6 +123,92 @@ class VpsProofTests(unittest.TestCase):
         self.assertEqual(result.run_id,SOURCE)
         self.assertEqual(result.attestation["audit_event_id"],cp[0]["id"])
         self.assertEqual(result.attestation["signed_envelope"],envelope)
+
+    def test_bigint_wire_contract_and_fail_closed_rejection_details(self):
+        for bad_id in (None,"21420","00000000-0000-4000-8000-000000000001",True,False,
+                       21420.0,0,-1,2**63,[],{}):
+            data,cp,envelope=self.fixture()
+            cp[0]["id"]=bad_id
+            with self.subTest(bad_id=bad_id), self.assertRaises(VpsScheduleProofBlocked) as failure:
+                self.prove(data,cp,envelope)
+            self.assertEqual(failure.exception.rejections,("vps_control_plane_audit_id_invalid",))
+        for valid_id in (1,21420,2**63-1):
+            data,cp,envelope=self.fixture()
+            cp[0]["id"]=valid_id
+            self.assertEqual(self.prove(data,cp,envelope).attestation["audit_event_id"],valid_id)
+        data,cp,envelope=self.fixture()
+        cp[0]["payload"]["github_run_attempt"]=True
+        with self.assertRaises(VpsScheduleProofBlocked) as failure:
+            self.prove(data,cp,envelope)
+        self.assertEqual(failure.exception.rejections,("vps_control_plane_receipt_unbound",))
+
+    def test_integrated_refresh_collection_and_persistence_reverification(self):
+        # Exercise actual bridge, admission and both independent verifiers.
+        # Only transport is stubbed; the ephemeral signature is real Ed25519.
+        data,cp,envelope=self.fixture()
+        validation=102
+        observer=103
+        validate={"id":validation,"name":"validate","path":".github/workflows/validate.yml",
+            "event":"push","head_sha":SHA,"head_branch":"main","run_attempt":1,
+            "status":"completed","conclusion":"success","repository":{"full_name":REPOSITORY}}
+        current=run(observer,WORKFLOW,"Factory autonomous runner","Factory autonomous runner",NOW+90)
+        current.update(event="workflow_run",status="in_progress",conclusion=None)
+        data.update({
+            REPO+"/actions/runs/"+str(validation):validate,
+            REPO+"/actions/runs/"+str(validation)+"/jobs?per_page=100":{
+                "total_count":2,"jobs":[{"run_id":validation,"head_sha":SHA,
+                    "name":name,"status":"completed","conclusion":"success"}
+                    for name in ("test","factory-acceptance")]},
+            REPO+"/actions/runs/"+str(observer):current,
+            REPO+"/actions/workflows/autonomous-runner.yml/runs?event=schedule&status=success&branch=main&per_page=50":{
+                "workflow_runs":[]},
+        })
+        actual={"workflow_run":data[REPO+"/actions/runs/"+str(ATTESTATION)]}
+        def github_get(path): return data[path]
+        def cp_get(path):
+            resource,query=path.split("?",1)
+            filters=parse_qs(query)
+            if resource=="factory_product_readiness_certifications":
+                self.assertEqual(filters["assessed_commit"],["eq."+SHA])
+                return []
+            self.assertEqual(resource,"factory_audit_events")
+            self.assertEqual(filters["payload->>github_run_id"],["eq."+str(SOURCE)])
+            self.assertEqual(filters["event_type"],["eq.schedule_probe.observed"])
+            self.assertEqual(filters["limit"],["2"])
+            # Roundtrip exact JSON wire types, including the real bigint shape.
+            return json.loads(json.dumps(cp))
+        env={PUBLIC_KEY:self.public,"GITHUB_TOKEN":"fixture-only","GITHUB_ACTIONS":"true",
+             "GITHUB_REPOSITORY":REPOSITORY,"GITHUB_EVENT_NAME":"workflow_run",
+             "GITHUB_REF":"refs/heads/main","GITHUB_WORKFLOW_REF":REPOSITORY+"/"+WORKFLOW+"@refs/heads/main",
+             "GITHUB_RUN_ID":str(observer)}
+        with patch.dict(os.environ,env,clear=True), patch(
+                "ai_product_factory.independent_complete_console_evidence.read_verified_artifact_json",
+                side_effect=lambda **kw:copy.deepcopy(envelope)) as read_artifact:
+            decision=refresh_decision(repository=REPOSITORY,assessed_commit=SHA,event=actual,
+                validation_run_id=validation,github_get=github_get,control_plane_get=cp_get)
+            self.assertTrue(decision["run"])
+            self.assertEqual(decision["reason"],"vps_schedule_available")
+            self.assertEqual(decision["source_run_id"],SOURCE)
+            bound=bind_exact_ci_source(repository=REPOSITORY,assessed_commit=SHA,actual_event=actual,
+                validation_run_id=validation,github_get=github_get)
+            for stage in ("collect","persist"):
+                for domain,key,verifier,verification in (
+                    ("observability_operations","recovery_alerting",verify_recovery_alerting,"executed"),
+                    ("documentation","operations",verify_operations_runbook,"reviewed")):
+                    with self.subTest(stage=stage,criterion=key):
+                        proof=verifier(repository=REPOSITORY,assessed_commit=SHA,github_get=github_get,
+                            event_payload=bound,control_plane_get=cp_get)
+                        claim=_externally_verified_claim(proof=proof,domain=domain,key=key,
+                            snapshot={"repository":REPOSITORY,"assessed_commit":SHA},verification=verification)
+                        self.assertEqual(claim["status"],"passed")
+                        self.assertEqual(claim["attestation"]["retained_receipt"]["attestation"]["audit_event_id"],21420)
+            self.assertEqual(read_artifact.call_count,5)
+            cp[0]["id"]="21420"
+            denied=refresh_decision(repository=REPOSITORY,assessed_commit=SHA,event=actual,
+                validation_run_id=validation,github_get=github_get,control_plane_get=cp_get)
+            self.assertFalse(denied["run"])
+            self.assertEqual(denied["vps_rejections"],["vps_control_plane_audit_id_invalid"])
+            self.assertEqual((denied["writes"],denied["paid_calls"]),(0,0))
 
     def test_list_and_exact_run_name_aliases_do_not_change_workflow_identity(self):
         data,cp,envelope=self.fixture()
