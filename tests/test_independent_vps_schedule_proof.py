@@ -277,6 +277,9 @@ class VpsProofTests(unittest.TestCase):
                 seen.append((workflow,inputs))
                 return SOURCE if workflow==launcher.WORKFLOW else ATTESTATION
             with patch.object(launcher.time,"time",return_value=NOW+2), \
+                 patch.object(launcher,"manager_timer_activation",return_value={
+                     "trigger_usec":NOW*1000000,"invocation_id":"c"*32,
+                     "clock_source":"systemd_manager"}), \
                  patch.object(launcher,"_dispatch_id",side_effect=dispatch_id), \
                  patch.object(launcher,"_api",return_value=run(SOURCE,WORKFLOW,"Factory autonomous runner","Factory autonomous runner",NOW+1)):
                 out=launcher.attested_dispatch("fixture",env=env)

@@ -112,3 +112,31 @@ Restore the original reviewed launcher and remove only the attestation
 drop-in to roll back; retain historical receipts and cron. A compromised
 signer key must be revoked by removing the public variable and rotating
 the VPS credential; never silently trust a new key.
+
+
+## Live manager clock source (01/12/2026 UTC)
+
+On main 61546cbd five launches at 01:15-02:15 UTC logged timer_identity_stale
+while their ordinary wake succeeded. The certifier reported empty VPS receipt
+inventory. PID 1's read-only D-Bus properties at 02:15 UTC reported
+LastTriggerUSec=1796091316607807, LastTriggerUSecMonotonic=3308339952246,
+ExecMainStartTimestamp=1796091316620736 and
+ExecMainStartTimestampMonotonic=3308339965175. These clocks agree. The actual
+historical environment timestamp was not retained; do not infer a specific
+upstream defect. systemd.exec documents the trigger environment as best-effort.
+
+Read fixed typed systemd manager properties through the local bus.
+Require the running timer, exact target service, live oneshot, invocation ID,
+PID, consistent realtime/monotonic trigger and process timestamps, and stable
+second timer snapshot. Keep the original 120-second window and independent
+GitHub/Supabase/cryptographic verification. A manual launch, stale/unreadable
+manager, or mismatched PID allows only unsigned wake. The ephemeral hosted CI
+harness tests two real timer starts with stale environment plus a manual
+start. No production proof, new privilege, migration, paid model, or task.
+
+After human merge and exact CI success run the existing reviewed
+install_vps_wake_attestation.sh with the new main SHA. It atomically replaces
+the external root-owned launcher while preserving the existing Ed25519 key.
+Ordinary worker rollout does not replace this external launcher. Do not change
+the public GitHub variable. Verify installed blob, genuine signed run,
+preflight, Supabase audit event and independent final 19/19 persistence.
