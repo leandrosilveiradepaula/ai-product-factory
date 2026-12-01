@@ -73,6 +73,21 @@ class VerifiedVercelBotPreviewTests(unittest.TestCase):
         with self.assertRaises(VercelPreviewWitnessBlocked):
             resolve_verified_vercel_bot_preview(**p)
 
+    def test_v2_positive_witness_carries_current_run_and_provider_identity(self):
+        p, rows = v2_fixtures()
+        proof = {}
+        self.assertEqual(resolve_verified_vercel_bot_preview(**p,verified_lineage=proof), PREVIEW)
+        self.assertEqual(proof["journey_id"],rows["factory_journeys"]["id"])
+        self.assertEqual(proof["change_set_id"],rows["factory_change_sets"]["id"])
+        self.assertEqual(proof["run_id"],rows["factory_runs"]["id"])
+        self.assertEqual(proof["candidate_commit"],SHA)
+        self.assertEqual(proof["provider_target_url"],INSPECTOR)
+        self.assertEqual(proof["preview_url"],PREVIEW)
+        p["comments"]=[]
+        absent={}
+        self.assertIsNone(resolve_verified_vercel_bot_preview(**p,verified_lineage=absent))
+        self.assertEqual(absent,{})
+
     def test_v2_blocks_cross_journey_epoch_policy_pr_sha_and_provider_drift(self):
         cases = [
             lambda p,r: r["factory_journeys"].update(id="other"),

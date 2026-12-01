@@ -112,6 +112,8 @@ def select_recovery_rpc(browser_result: object) -> str:
         return "factory_resume_preview_external_feedback_once_v1"
     if detail == "preview_application_origin_mismatch" and checks == ["page_load"]:
         return "factory_resume_preview_oidc_origin_mismatch_once_v1"
+    if detail == "preview returned HTTP 503" and checks == ["page_load"]:
+        raise RecoveryBlocked("page_load_503_requires_authorized_same_sha_recovery")
     raise RecoveryBlocked("unrecognized_browser_failure_for_recovery")
 
 
@@ -184,10 +186,13 @@ def main() -> int:
             "run_id":payload["p_run_id"],"release_authorized":False,
             "original_browser_failure_preserved":True,"paid_calls":0}))
         return 0
-    except (RecoveryBlocked, OSError, RuntimeError, ValueError, urllib.error.URLError):
-        # Do not print provider response bodies, URL query strings or tokens.
+    except (RecoveryBlocked, OSError, RuntimeError, ValueError, urllib.error.URLError) as exc:
+        # Emit only a fixed internal reason, never provider bodies or secrets.
+        reason = ("page_load_503_requires_authorized_same_sha_recovery"
+                  if isinstance(exc, RecoveryBlocked) and str(exc)=="page_load_503_requires_authorized_same_sha_recovery"
+                  else "exact_preview_recovery_preflight_or_rpc_blocked")
         print(json.dumps({"status":"blocked","release_authorized":False,
-                          "reason":"exact_preview_recovery_preflight_or_rpc_blocked"}))
+                          "reason":reason}))
         return 2
 
 

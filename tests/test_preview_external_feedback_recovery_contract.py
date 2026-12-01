@@ -110,3 +110,11 @@ class OidcOriginRecoveryContract(unittest.TestCase):
             with self.subTest(bad=bad),self.assertRaises(module.RecoveryBlocked):
                 module.select_recovery_rpc(bad)
 
+
+class PageLoad503DiagnosticContract(unittest.TestCase):
+    def test_root_503_has_explicit_blocked_reason_not_legacy_rpc(self):
+        import sys
+        sys.path.insert(0,str(ROOT/"src"))
+        from scripts.resume_preview_external_feedback import select_recovery_rpc,RecoveryBlocked
+        with self.assertRaisesRegex(RecoveryBlocked,"page_load_503_requires_authorized_same_sha_recovery"):
+            select_recovery_rpc({"detail":"preview returned HTTP 503","checks":["page_load"]})

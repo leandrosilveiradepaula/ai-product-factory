@@ -1,0 +1,44 @@
+name: V2 Preview page-load 503 recovery PostgreSQL QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/recover_v2_preview_page_load_503.sql"
+      - "scripts/verify_v2_preview_page_load_503_postgres.py"
+      - ".github/workflows/v2-preview-page-load-503-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  root503-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: factory_ci
+          POSTGRES_PASSWORD: factory_ci
+          POSTGRES_DB: factory_preview_root503_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U factory_ci -d factory_preview_root503_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.12"
+      - name: Install pinned local PG client
+        run: python -m pip install "psycopg[binary]==3.2.10"
+      - name: Exercise original-run recovery transaction only on disposable PostgreSQL
+        env:
+          FACTORY_PREVIEW_ROOT503_TEST_ISOLATED: "true"
+          FACTORY_PREVIEW_ROOT503_TEST_DSN: "postgresql://factory_ci:factory_ci@127.0.0.1:5432/factory_preview_root503_test"
+        run: python scripts/verify_v2_preview_page_load_503_postgres.py

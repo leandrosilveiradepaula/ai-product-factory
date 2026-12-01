@@ -30,7 +30,7 @@ def _require(ok: object, reason: str) -> None:
         raise VercelPreviewWitnessBlocked(reason)
 
 
-def require_v2_delivery_binding(*, repository: str, candidate_sha: str, pull: dict, read) -> str:
+def require_v2_delivery_binding(*, repository: str, candidate_sha: str, pull: dict, read, lineage=None) -> str:
     """Read only the unique active delivery, not a guessed project cursor.
 
     A branch name alone is not proof of a V2 journey. Require the persisted
@@ -117,12 +117,23 @@ def require_v2_delivery_binding(*, repository: str, candidate_sha: str, pull: di
              and run_meta.get("source") == "change-set"
              and run_meta.get("execution_generation") == binding.execution_generation,
              "v2_preview_run_mismatch")
+    if lineage is not None:
+        lineage.update({
+            "project_id": project_id, "journey_id": journey_id,
+            "request_id": binding.request_id, "change_set_id": cs.get("id"),
+            "run_id": run_id, "execution_generation": binding.execution_generation,
+            "policy_digest": binding.policy_digest, "policy_version": binding.policy_version,
+            "branch": branch, "pr_number": pull.get("number"),
+            "candidate_commit": candidate_sha, "repository": repository,
+            "base_ref": binding.implementation_pr_base_ref(),
+            "provider_project": project_name,
+        })
     return project_name
 
 
 def resolve_verified_vercel_bot_preview(*, repository: str, candidate_sha: str,
                                         pulls: object, statuses: object,
-                                        comments: object, read_v2=None) -> str | None:
+                                        comments: object, read_v2=None, verified_lineage=None) -> str | None:
     _require(isinstance(repository, str) and _REPO.fullmatch(repository) is not None
              and isinstance(candidate_sha, str) and _SHA.fullmatch(candidate_sha) is not None,
              "invalid_exact_candidate")
@@ -144,10 +155,11 @@ def resolve_verified_vercel_bot_preview(*, repository: str, candidate_sha: str,
              "candidate_pr_head_or_branch_changed")
     v2 = _JOURNEY_BRANCH.fullmatch(head["ref"]) is not None
     expected_project = None
+    lineage = {}
     if v2:
         _require(callable(read_v2), "v2_preview_binding_required")
         expected_project = require_v2_delivery_binding(repository=repository, candidate_sha=candidate_sha,
-                                                       pull=pull, read=read_v2)
+                                                       pull=pull, read=read_v2, lineage=lineage)
     else:
         _require(base.get("ref") == "main", "candidate_pr_base_changed")
     _require(isinstance(statuses, list) and len(statuses) <= 100
@@ -198,4 +210,8 @@ def resolve_verified_vercel_bot_preview(*, repository: str, candidate_sha: str,
         # GitHub commit status may precede the bot's update of its PR comment.
         return None
     _require(len(found) == 1, "vercel_bot_preview_conflicting_witnesses")
-    return next(iter(found))
+    url = next(iter(found))
+    if v2 and verified_lineage is not None:
+        verified_lineage.update(lineage)
+        verified_lineage.update({"preview_url": url, "provider_target_url": inspector})
+    return url

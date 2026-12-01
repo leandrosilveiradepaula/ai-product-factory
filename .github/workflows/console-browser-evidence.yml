@@ -13,6 +13,11 @@ on:
         required: false
         default: "Entrar na Factory"
         type: string
+      expected_title:
+        description: Authoritative application title supplied by the cross-repo parent
+        required: false
+        default: "AI Product Factory"
+        type: string
       request_id:
         description: Optional UUID for exact parent-child correlation
         required: false
@@ -64,6 +69,7 @@ jobs:
         env:
           INPUT_PREVIEW_URL: ${{ inputs.preview_url }}
           INPUT_EXPECTED_TEXT: ${{ inputs.expected_text }}
+          INPUT_EXPECTED_TITLE: ${{ inputs.expected_title }}
           INPUT_REQUEST_ID: ${{ inputs.request_id }}
         shell: bash
         run: |
@@ -71,17 +77,21 @@ jobs:
           const fs = require("fs");
           const previewUrl = process.env.INPUT_PREVIEW_URL || "";
           const expectedText = process.env.INPUT_EXPECTED_TEXT || "Entrar na Factory";
+          const expectedTitle = process.env.INPUT_EXPECTED_TITLE || "AI Product Factory";
           const requestId = process.env.INPUT_REQUEST_ID || "";
           if(requestId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId))throw new Error("invalid correlation identifier");
           if (!/^https:\/\/[a-z0-9.-]+\.vercel\.app\/?$/i.test(previewUrl)) throw new Error("preview target must be an https vercel.app URL");
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, "preview_url=" + previewUrl + "\n");
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, "expected_text=" + expectedText.replace(/\r?\n/g, " ") + "\n");
+          const {requireTrustedBrowserTarget}=require("./scripts/trusted_browser_target.cjs");
+          const target=requireTrustedBrowserTarget({previewUrl,expectedText,expectedTitle,requestId});
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "preview_url=" + target.previewUrl + "\n");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "expected_text=" + target.expectedText + "\n");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "expected_title=" + target.expectedTitle + "\n");
           NODE
       - name: Verify exact protected Preview
         env:
           FACTORY_PREVIEW_URL: ${{ steps.target.outputs.preview_url }}
           FACTORY_PREVIEW_EXPECTED_TEXT: ${{ steps.target.outputs.expected_text }}
-          FACTORY_PREVIEW_EXPECTED_TITLE: "AI Product Factory"
+          FACTORY_PREVIEW_EXPECTED_TITLE: ${{ steps.target.outputs.expected_title }}
           FACTORY_VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
           FACTORY_BROWSER_EXECUTABLE_PATH: /usr/bin/google-chrome
         shell: bash
