@@ -57,6 +57,30 @@ class CandidateMigrationTests(unittest.TestCase):
                 enforce_write_scopes(expected, actual["assignment"]["scope_keys"])
                 self.assertEqual(original["assignment"]["scope_keys"], task["scope_keys"])
 
+    @patch("ai_product_factory.change_set_worker.resolve_verified_readonly_imports", return_value=())
+    @patch("ai_product_factory.change_set_worker.discover_verified_readonly_callers", return_value=())
+    def test_existing_versioned_migration_and_workflow_are_readonly_on_bound_continuation(self, *_):
+        b = worker()
+        b.github.list_file_paths.return_value = (*PATHS, MIGRATION)
+        task = deepcopy(_RECORD["plan"]["tasks"][0])
+        original = source(task, 1)
+        resolved, paths = b._resolved_repository_context(source=original, base_commit=SOURCE)
+        workflow = ".github/workflows/validate.yml"
+        scopes = resolved["assignment"]["scope_keys"]
+        self.assertEqual(set(scopes), set(task["scope_keys"]) - {MIGRATION, workflow})
+        self.assertIn(MIGRATION, paths)
+        self.assertIn(workflow, paths)
+        self.assertEqual(set(resolved["verified_readonly_migration_context_paths"]), {MIGRATION, workflow})
+        self.assertIn("Keep existing versioned migration", " ".join(resolved["constraints"]))
+        self.assertNotIn("verified_new_file_paths", resolved)
+        self.assertEqual(original["assignment"]["scope_keys"], task["scope_keys"])
+        for path in (MIGRATION, OLD, workflow, ".github/workflows/deploy.yml", ".env"):
+            with self.subTest(path=path), self.assertRaises(PermissionError):
+                enforce_write_scopes([path], scopes)
+        b.github.get_file_text.return_value = "run: echo no verified SQL entrypoint"
+        with self.assertRaisesRegex(PermissionError, "verified existing scoped SQL test"):
+            b._resolved_repository_context(source=original, base_commit=SOURCE)
+
     def test_only_exact_new_later_version_with_migration_capability_and_v2_identity(self):
         src=source(deepcopy(_RECORD["plan"]["tasks"][0]),1)
         fn=worker()._new_versioned_migration

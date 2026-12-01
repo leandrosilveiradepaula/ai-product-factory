@@ -447,12 +447,40 @@ class ChangeSetBuilderWorker:
         conditional_notes=[]
         migration_bases=[]
         migration_targets=[]
+        existing_migrations=[]
+        binding = source.get("journey_binding")
+        # An existing version at the bound source is historical schema, not a
+        # new candidate migration. This fence applies to ordinary V2 migration
+        # authoring, not separately authenticated CI/security repair contexts.
+        v2_migration_authoring = (
+            source.get("project_kind") == "greenfield"
+            and isinstance(binding, dict) and binding.get("binding_version") == 2
+            and binding.get("journey_id") == source.get("journey_id")
+            and isinstance(source.get("journey_id"), str)
+            and binding.get("repository") == source.get("repository")
+            and re.fullmatch(r"[0-9a-f]{40}", base_commit) is not None
+            and assignment.get("agent_role") == "development"
+            and isinstance(assignment.get("required_capabilities"), list)
+            and "migration_authoring" in assignment["required_capabilities"]
+            and not (isinstance(source.get("repair"), dict) and source["repair"].get("repair_kind"))
+        )
         for raw in raw_scopes:
             literal=str(raw or "").strip().replace("\\","/")
             if literal.startswith("/") or literal.startswith("../") or ".." in literal.split("/"):
                 raise PermissionError("planned write scope contains an unsafe path")
             scope=self._normalize_path(raw)
             if not scope:
+                continue
+            if (v2_migration_authoring and raw == scope and scope in all_paths
+                    and re.fullmatch(r"supabase/migrations/[0-9]{14}_[a-z0-9][a-z0-9_]{0,119}\.sql", scope)):
+                existing_migrations.append(scope)
+                conditional_notes.append(
+                    "Keep existing versioned migration " + scope + " unchanged. "
+                    "Reuse its exact-source contract; only address verified gaps in the remaining "
+                    "approved tests and documentation. If a schema gap actually requires a new "
+                    "version, block for scoped replanning rather than rewrite historical SQL. "
+                    "Do not infer application or deployment from source existence."
+                )
                 continue
             migration_base = self._new_versioned_migration(
                 scope, all_paths, assignment, source, base_commit,
@@ -493,8 +521,8 @@ class ChangeSetBuilderWorker:
         # do not request wider credentials or ask the model to rewrite CI.
         # Only narrow the workflow scope when its existing psql invocation
         # of a scoped SQL test is actually visible at this exact base.
-        readonly_migration_context=list(dict.fromkeys(migration_bases))
-        if migration_targets:
+        readonly_migration_context=list(dict.fromkeys([*migration_bases,*existing_migrations]))
+        if migration_targets or existing_migrations:
             test_paths = [p for p in normalized_scopes
                           if re.fullmatch(r"supabase/tests/[A-Za-z0-9_/-]+\.sql", p)
                           and p in all_paths]
@@ -517,10 +545,10 @@ class ChangeSetBuilderWorker:
                 readonly_migration_context.append(workflow)
                 conditional_notes.append(
                     "Keep " + workflow + " unchanged. Its existing isolated PostgreSQL job "
-                    "already invokes " + ", ".join(entrypoints) + ". Extend that test "
-                    "entrypoint to exercise the new migration after the original version "
-                    "in the disposable database and retain all existing tests; independently "
-                    "verify atomic rollback/forward recovery. Do not apply migrations remotely."
+                    "already invokes " + ", ".join(entrypoints) + ". Reuse that test "
+                    "entrypoint and preserve all existing tests. Exercise the scoped migration "
+                    "versions in order in the disposable database; add tests only for verified "
+                    "gaps and verify atomic rollback/forward recovery. Do not apply migrations remotely."
                 )
         required_context=list(dict.fromkeys(
             [*governance,*exact_scope_context,*readonly_migration_context]
