@@ -11,7 +11,7 @@ from .product_stage_output_contract import (
 )
 from .compact_journey_planning import (
     linked_greenfield_planning, compact_context, compact_objective,
-    planning_schema, validate_compact_tasks,
+    planning_schema, validate_compact_tasks, assert_fresh_released_plan,
 )
 from .reviewed_greenfield_plan import reviewed_plan_output
 from .runtime_worker import WorkItem
@@ -553,6 +553,7 @@ class ProductStageExecutor:
                 raise PlanningNoActionableWork()
         if compact:
             validate_compact_tasks(output)
+            assert_fresh_released_plan(output,item.context)
         if stage=="planning" and self.team_profiles is not None:
             _validate_pre_pr_planning_tasks(output,self.team_profiles)
             output["_team_plan"]=build_execution_team_plan(output,self.team_profiles)

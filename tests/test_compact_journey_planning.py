@@ -4,7 +4,7 @@ import unittest
 from decimal import Decimal
 
 from ai_product_factory.agent_scheduler import AgentProfile
-from ai_product_factory.compact_journey_planning import compact_context, planning_schema
+from ai_product_factory.compact_journey_planning import compact_context, planning_schema, assert_fresh_released_plan
 from ai_product_factory.model_executor import ModelExecutor, ModelResult, ModelRole
 from ai_product_factory.private_model_metering import PrivatePricing, MeteredPrivateProvider
 from ai_product_factory.product_stage_executor import ProductStageExecutor
@@ -133,6 +133,31 @@ class CompactPlanningTests(unittest.TestCase):
         self.assertEqual(item.context, original)
         self.assertEqual(req.output_schema, planning_schema())
         self.assertIn("2500 output tokens", req.objective)
+
+    def test_released_history_is_not_executable_backlog_and_exact_replay_is_rejected(self):
+        item=work()
+        item.context["manifest"]["engineering_plan"]=copy.deepcopy(PLAN)
+        item.context["manifest"]["last_release"]={"source":"observed_human_merge",
+                                                 "merge_sha":SHA,"run_id":"release"}
+        item.context["current_state_facts"]["global_product_readiness"]={
+            "merge_sha":SHA,"release_run_id":"release","report_verified":True}
+        original=copy.deepcopy(item.context)
+        projected=compact_context(item.context)
+        self.assertNotIn("engineering_plan",projected["manifest"])
+        history=projected["manifest"]["historical_released_plan"]
+        self.assertTrue(history["not_executable_backlog"])
+        self.assertEqual(history["historical_task_constraints"][0]["acceptance_criteria"],
+                         PLAN["tasks"][0]["acceptance_criteria"])
+        self.assertNotIn("scope_keys",history["historical_task_constraints"][0])
+        self.assertEqual(item.context,original)
+        with self.assertRaisesRegex(ValueError,"historical implementation plan replay"):
+            assert_fresh_released_plan(PLAN,item.context)
+        revised=copy.deepcopy(PLAN)
+        revised["tasks"][0]["description"]="Add a new source-proven generation action."
+        assert_fresh_released_plan(revised,item.context)
+        provider=Provider([result(json.dumps(PLAN))])
+        with self.assertRaisesRegex(ValueError,"historical implementation plan replay"):
+            handler(provider).execute(item,"planning")
 
     def test_complete_fenced_json_and_invalid_partial_outputs(self):
         self.assertEqual(decode_product_stage_object(result("```json\n{\"tasks\":[]}\n```"), "planning"),

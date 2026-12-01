@@ -111,6 +111,40 @@ class CandidateRePinTests(unittest.TestCase):
         gh.get_branch_sha.assert_not_called()
         rpc.assert_not_called()
 
+    def test_paused_or_stopped_project_defers_without_github_or_rpc(self):
+        for state in ("paused", "stopped"):
+            p=project()
+            p["execution_control"]["state"]=state
+            p["manifest"]={}
+            factory=MagicMock()
+            rpc=MagicMock()
+            self.assertEqual(repin_project(p,github_factory=factory,rpc=rpc),{
+                "status":"deferred","project_key":p["project_key"],
+                "reason_code":"candidate_execution_"+state})
+            factory.assert_not_called()
+            rpc.assert_not_called()
+        p=project()
+        p["execution_control"]["state"]="unknown"
+        with self.assertRaises(PermissionError):
+            repin_project(p,github_factory=MagicMock(),rpc=MagicMock())
+
+    def test_paused_project_does_not_fail_other_enabled_candidate(self):
+        paused=project("a-paused","owner/paused")
+        paused["execution_control"]["state"]="paused"
+        running=project("b-running","owner/running")
+        gh=github(running["repository"])
+        gh.get_branch_sha.return_value=OLD
+        factory=MagicMock(return_value=gh)
+        rpc=MagicMock()
+        fetch=project_fetcher([paused,running])
+        with self.mock_config():
+            out=repin_existing_projects(github_factory=factory,rpc=rpc,
+                project_fetcher=fetch,control_fetcher=fetch,rotation_slot=0)
+        self.assertEqual(out["status"],"completed_with_deferrals")
+        self.assertEqual([v["status"] for v in out["results"]],["deferred","unchanged"])
+        factory.assert_called_once_with(running["repository"])
+        rpc.assert_not_called()
+
     def test_verified_exact_sha_uses_declared_repository_workflow(self):
         policy = self.policy()
         result = verify_candidate(github(policy.target.repository), target=policy.target, ci_policy=policy.ci, new_sha=NEW)

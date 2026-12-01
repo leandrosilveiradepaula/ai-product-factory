@@ -96,7 +96,8 @@ class JourneySourceInspectionTests(unittest.TestCase):
 
     def test_greenfield_broad_delivery_uses_bounded_real_inventory_not_write_authority(self):
         self.github.list_file_paths.return_value=["README.md","package.json","app/server.js","app/editorial.js",
-            "app/server.test.js","app/editorial.test.js",".env","supabase/migrations/x.sql"]
+            "app/server.test.js","app/editorial.test.js",".env","supabase/migrations/x.sql",
+            "supabase/migrations/20261126160500_studio_editorial_lifecycle.sql"]
         self.github.get_file_text.side_effect=lambda path,ref: "verified content of "+path
         result=inspect_journey_source(self.github,sha=SHA,request="Concluir o produto funcional",allow_inventory_fallback=True)
         self.assertEqual(result["discovery"],"immutable_greenfield_inventory_sample")
@@ -104,6 +105,8 @@ class JourneySourceInspectionTests(unittest.TestCase):
         self.assertEqual(result["request_source_paths"],[])
         self.assertEqual(len(result["inspected_files"]),4)
         self.assertNotIn(".env",result["inventory_paths"])
+        self.assertEqual(result["versioned_migration_inventory"],
+                         ["supabase/migrations/20261126160500_studio_editorial_lifecycle.sql"])
         self.assertEqual(set(result["governance"]),{"README.md","package.json"})
         self.assertTrue(all(call.kwargs["ref"]==SHA for call in self.github.get_file_text.call_args_list))
         self.github.reset_mock()

@@ -307,13 +307,23 @@ def repin_project(project: dict, *, github_factory=None, rpc=None) -> dict:
     key, repository = project.get("project_key"), project.get("repository")
     if not isinstance(key, str) or project.get("project_kind") != "existing" or project.get("is_active") is not True:
         raise PermissionError("project is not an active existing project")
-    policy = ExistingCandidatePolicy.parse(project.get("manifest"), repository=repository)
     controls = project.get("execution_control")
-    if not isinstance(controls, dict) or controls.get("state") != "running":
-        raise PermissionError("existing project controller is not running")
+    if not isinstance(controls, dict):
+        raise PermissionError("existing project controller is unavailable")
     generation, version = controls.get("generation"), controls.get("version")
-    if type(generation) is not int or generation < 1 or type(version) is not int or version < 0:
+    state = controls.get("state")
+    if (type(generation) is not int or generation < 0
+            or type(version) is not int or version < 0
+            or state not in ("running", "paused", "stopped")):
         raise PermissionError("existing project execution control is invalid")
+    # Owner pause/stop is an intentional hold, not an infrastructure failure.
+    # Do not inspect the obsolete target, mint GitHub tokens or mutate epoch.
+    if state in ("paused", "stopped"):
+        return {"status": "deferred", "project_key": key,
+                "reason_code": "candidate_execution_" + state}
+    if generation < 1:
+        raise PermissionError("existing project execution control is invalid")
+    policy = ExistingCandidatePolicy.parse(project.get("manifest"), repository=repository)
     # The V1 candidate source and Journey V2's immutable source policy are
     # distinct lineages. If V2 owns this project, the legacy repin worker
     # must not attempt to move the project epoch or misread a human draft.

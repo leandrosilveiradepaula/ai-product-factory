@@ -149,6 +149,34 @@ class PartitionTests(unittest.TestCase):
         with self.assertRaises(PermissionError):producer.produce(item())
         self.assertEqual(len(provider.requests),1)
 
+    def test_missing_envelope_fields_are_discarded_and_retried_with_exact_target(self):
+        omitted = {"status": "unchanged", "summary": "discard this answer"}
+        producer,provider=self.make([omitted,row(MIG,content="select 1;"),
+                                     row(TEST,edits=[fixture_edit()])],limit=3)
+        artifact=producer.produce(item())
+        self.assertEqual(artifact.files[MIG],"select 1;")
+        self.assertEqual(len(provider.requests),3)
+        retry=json.loads(provider.requests[1].context)
+        self.assertIn("missing envelope fields",retry["partition"]["previous_response_discarded_reason"])
+        self.assertNotIn("discard this answer",provider.requests[1].context)
+        self.assertIn("ALL seven top-level keys",provider.requests[1].objective)
+        self.assertEqual(provider.requests[1].files,(MIG,))
+
+    def test_contract_retry_does_not_accept_extra_fields_wrong_target_secrets_or_exhaustion(self):
+        for invalid in ({"path":"other.sql","status":"unchanged"},
+                        {"path":MIG,"other_file":"private"},
+                        {"status":"unchanged","summary":"Bearer "+"a"*20}):
+            producer,provider=self.make([invalid],limit=4)
+            with self.assertRaises(PermissionError):
+                producer.produce(item())
+            self.assertEqual(len(provider.requests),1)
+        omitted={"status":"unchanged","summary":"missing envelope"}
+        for limit,calls in ((2,1),(4,2)):
+            producer,provider=self.make([omitted,omitted],limit=limit)
+            with self.assertRaisesRegex(ValueError,"omitted required envelope"):
+                producer.produce(item())
+            self.assertEqual(len(provider.requests),calls)
+
     def test_malformed_json_retry_is_at_most_once(self):
         bad=ModelResult(ModelRole.PRIMARY,'{"path":')
         producer,provider=self.make([bad,bad],limit=6)
