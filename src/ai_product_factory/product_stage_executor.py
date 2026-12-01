@@ -11,7 +11,8 @@ from .product_stage_output_contract import (
 )
 from .compact_journey_planning import (
     linked_greenfield_planning, compact_context, compact_objective,
-    planning_schema, validate_compact_tasks,
+    planning_schema, validate_compact_tasks, assert_fresh_released_plan,
+    released_source_history, StaleReleasedPlanReplay,
 )
 from .reviewed_greenfield_plan import reviewed_plan_output
 from .runtime_worker import WorkItem
@@ -276,7 +277,7 @@ class ProductStageExecutor:
         self.outputs: dict[tuple[str,str],dict] = {}
 
     def retry_truncated_planning(self, item: WorkItem, stage: str,
-                                 error: ProductStageOutputTruncated) -> dict:
+                                 error: ProductStageOutputTruncated | StaleReleasedPlanReplay) -> dict:
         """Called at most once by RuntimeWorker after a fresh epoch assertion.
 
         The private wrapper returns a result only after durable cost settlement.
@@ -284,8 +285,9 @@ class ProductStageExecutor:
         """
         from .private_model_metering import MeteredPrivateProvider
         provider = self.executor.primary
-        if (not isinstance(error, ProductStageOutputTruncated)
-                or error.stage != stage
+        if (not isinstance(error, (ProductStageOutputTruncated, StaleReleasedPlanReplay))
+                or stage != "planning"
+                or (isinstance(error, ProductStageOutputTruncated) and error.stage != stage)
                 or not linked_greenfield_planning(item.context, stage)
                 or not isinstance(provider, MeteredPrivateProvider)
                 or provider.pricing.input_rate != 0 or provider.pricing.output_rate != 0):
@@ -460,6 +462,14 @@ class ProductStageExecutor:
             return assisted
         compact = linked_greenfield_planning(item.context, stage)
         if compact:
+            origin = item.context.get("_verified_resume_origin")
+            if isinstance(origin,dict) and origin.get("source_failure")=="stale_released_plan":
+                from .private_model_metering import MeteredPrivateProvider
+                provider = self.executor.primary
+                if (not isinstance(provider, MeteredPrivateProvider)
+                        or provider.pricing.input_rate != 0 or provider.pricing.output_rate != 0
+                        or released_source_history(item.context) is None):
+                    raise PermissionError("stale released plan recovery requires verified source and free provider")
             objective = compact_objective(retry=_compact_retry)
             intake_context = compact_context(intake_context)
         elif _compact_retry:
@@ -553,6 +563,7 @@ class ProductStageExecutor:
                 raise PlanningNoActionableWork()
         if compact:
             validate_compact_tasks(output)
+            assert_fresh_released_plan(output,item.context)
         if stage=="planning" and self.team_profiles is not None:
             _validate_pre_pr_planning_tasks(output,self.team_profiles)
             output["_team_plan"]=build_execution_team_plan(output,self.team_profiles)

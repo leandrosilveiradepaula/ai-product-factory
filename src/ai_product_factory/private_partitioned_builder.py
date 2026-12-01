@@ -177,6 +177,11 @@ class PartitionedPrivateProducer:
                     "Return exactly the requested JSON object, no prose. Keep summary short. "
                     "status, summary, remaining and blocked_reason are strings, never null. "
                     "Use an empty string for inapplicable remaining or blocked_reason. "
+                    "Include ALL seven top-level keys even when change or decision_needed is null: "
+                    "path,status,change,summary,remaining,blocked_reason,decision_needed. "
+                    "The path must be exactly " + json.dumps(path) + ". "
+                    "For an unchanged file ONLY, an envelope has change=null, remaining=\"\" and "
+                    "blocked_reason=\"\", decision_needed=null, with a nonempty evidence-specific summary. "
                     "The change field has only one allowed form. Existing files use only edits; "
                     "new files use only complete initial content. Never combine forms. "
                     + (RANGE_INSTRUCTIONS + " " if existing else "") +
@@ -223,8 +228,23 @@ class PartitionedPrivateProducer:
                     retried_format = True
                     discarded_reason = "incomplete JSON"
                     continue
-                if set(row) != set(schema["required"]) or row["path"] != path:
+                required = set(schema["required"])
+                # A non-strict private server may omit unused envelope fields.
+                # Unknown fields, a conflicting explicit target, or secrets
+                # are NOT formatting problems and never receive a retry.
+                if (set(row) - required or ("path" in row and row["path"] != path)):
                     raise PermissionError("partition response exceeds exact target contract")
+                if set(row) != required:
+                    serialized = json.dumps(row, ensure_ascii=False)
+                    if redact_repository_text(serialized) != serialized:
+                        raise PermissionError("unsafe partition metadata")
+                    if retried_format or not may_continue:
+                        raise ValueError("partition response omitted required envelope fields")
+                    retried_format = True
+                    discarded_reason = ("missing envelope fields: " +
+                                        ", ".join(sorted(required - set(row))))
+                    # No reconstruction, normalization or reuse of rejected text.
+                    continue
                 metadata_keys = ("status", "summary", "remaining", "blocked_reason")
                 # Never retry credential-like strings or repair unsafe edits.
                 if any(isinstance(row[key], str) and redact_repository_text(row[key]) != row[key]

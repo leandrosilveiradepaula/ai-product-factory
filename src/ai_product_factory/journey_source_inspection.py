@@ -127,7 +127,11 @@ def _inspect_greenfield_inventory(github: object, *, sha: str, paths: list | tup
                 raise PermissionError("greenfield governance source invalid")
             excerpt, complete = _bounded_excerpt(value, 4096)
             governance[path] = {"content": excerpt, "complete": complete}
+    migrations = sorted(p for p in paths if re.fullmatch(
+        r"(?:supabase/migrations|db/migrations|migrations)/[0-9]{14}_[a-z0-9][a-z0-9_]{0,119}\.sql", p))
     evidence.update(discovery="immutable_greenfield_inventory_sample",
+                    versioned_migration_inventory=migrations[:128],
+                    versioned_migration_inventory_truncated=len(migrations)>128,
                     inventory_paths=candidates[:128], inventory_count=len(candidates),
                     inventory_truncated=len(candidates)>128, inventory_sample_paths=selected,
                     governance=governance,

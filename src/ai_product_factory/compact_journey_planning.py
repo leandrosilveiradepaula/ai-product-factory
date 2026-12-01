@@ -19,6 +19,57 @@ def linked_greenfield_planning(context: dict, stage: str) -> bool:
             and isinstance(binding, dict))
 
 
+def released_source_history(context: dict) -> dict | None:
+    """The previous release is evidence, not an authorization to replay its plan."""
+    manifest = context.get("manifest")
+    binding = context.get("journey_binding_v2")
+    facts = context.get("current_state_facts")
+    if not all(isinstance(x, dict) for x in (manifest, binding, facts)):
+        return None
+    last = manifest.get("last_release")
+    live = facts.get("live_candidate")
+    followup = facts.get("global_product_readiness")
+    old = manifest.get("engineering_plan")
+    if (not all(isinstance(x, dict) for x in (last, live, followup, old))
+            or not isinstance(old.get("tasks"), list)
+            or not old["tasks"]
+            or last.get("source") != "observed_human_merge"
+            or last.get("merge_sha") != binding.get("source_commit")
+            or live.get("sha") != binding.get("source_commit")
+            or live.get("journey_id") != binding.get("journey_id")
+            or followup.get("merge_sha") != binding.get("source_commit")
+            or followup.get("release_run_id") != last.get("run_id")
+            or followup.get("report_verified") is not True
+            or not isinstance(live.get("source_evidence"), dict)
+            or live["source_evidence"].get("assessed_commit") != binding.get("source_commit")
+            or live["source_evidence"].get("status") != "bounded_source_inspected"):
+        return None
+    return old
+
+
+class StaleReleasedPlanReplay(ValueError):
+    def __init__(self):
+        super().__init__("released source historical implementation plan replay")
+
+
+def assert_fresh_released_plan(output: dict, context: dict) -> None:
+    old = released_source_history(context)
+    if old is None:
+        return
+    # Reusing a stable key for a changed source-backed gap is legitimate;
+    # copying the exact old implementation recipe is not. Ignore ancillary
+    # formatting, order, and risk labels when comparing the recipe.
+    fields=("task_key","title","description","scope_keys","acceptance_criteria")
+    historical=[tuple(t.get(k) for k in fields) for t in old["tasks"] if isinstance(t,dict)]
+    origin=context.get("_verified_resume_origin")
+    superseded_titles=(origin.get("superseded_plan_titles", [])
+                       if isinstance(origin,dict) and origin.get("source_failure")=="stale_released_plan" else [])
+    for task in output.get("tasks", []):
+        if isinstance(task,dict) and (tuple(task.get(k) for k in fields) in historical
+                or task.get("title") in superseded_titles):
+            raise StaleReleasedPlanReplay()
+
+
 def compact_context(context: dict) -> dict:
     """Retain all approved requirements, risks, evidence and historical context.
 
@@ -30,6 +81,23 @@ def compact_context(context: dict) -> dict:
         return out
     manifest = dict(manifest)
     old = manifest.get("engineering_plan")
+    released = released_source_history(context)
+    if released is not None:
+        # Keep historical acceptance/risk constraints, but do not place the
+        # previous executable recipes (scope/description/dependencies) in the
+        # prompt for a new journey from an already released source. The
+        # immutable request, current specification, decisions and exact source
+        # remain intact. The durable original plan is never edited.
+        manifest["historical_released_plan"] = {
+            **{k:v for k,v in released.items() if k not in ("tasks","_team_plan","_evidence")},
+            "historical_task_constraints": [
+                {k:t[k] for k in ("task_key","title","acceptance_criteria","risk") if k in t}
+                for t in released["tasks"] if isinstance(t,dict)
+            ],
+            "source_commit": context["journey_binding_v2"]["source_commit"],
+            "not_executable_backlog": True,
+        }
+        manifest.pop("engineering_plan", None)
     if isinstance(old, dict):
         manifest["historical_plan_context_note"] = (
             "The complete prior plan is historical context; current immutable request, "
@@ -55,6 +123,14 @@ def compact_objective(*, retry: bool = False) -> str:
         "Historical plans and task statuses are not proof of current functionality. "
         "Preserve stable keys where appropriate, but do not reopen completed work, "
         "repeat historical implementation or claim unseen tests or deployments. "
+        "If historical_released_plan is supplied, its constraints remain historical context, "
+        "not a task list. Compare the current exact-SHA source with the CURRENT request "
+        "and describe the specific still-missing behavior and current supporting source path "
+        "in each new task. Do not repeat an old implementation recipe. "
+        "When a verified recovery lists superseded_plan_titles, do not reuse those titles: "
+        "use a specific title for the newly substantiated gap, not a renamed historical recipe. "
+        "An existing versioned migration inventory is read-only existence evidence, "
+        "not proof of application or an invitation to rewrite it. "
         "Use concrete code changes only for source-supported gaps in the authorized "
         "scope; if an authorized source audit is requested, its versioned report is "
         "a legitimate builder deliverable. Use actual repository-relative paths, "

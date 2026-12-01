@@ -677,6 +677,11 @@ class SupabaseRuntimeQueue(RuntimeQueue):
         proof=md.get("resume_checkpoint")
         if proof is None:
             return original  # Ordinary planning-only runs are unchanged.
+        if isinstance(proof,dict) and proof.get("schema") == "journey_v2_stale_released_plan_recovery_v1":
+            from .stale_released_plan_recovery import verify_checkpoint
+            return verify_checkpoint(get=self._get, run_id=run_id, task_id=task_id,
+                project_id=project_id, epoch=epoch, original=original, claimed=claimed[0],
+                metadata=md, proof=proof)
         if isinstance(proof, dict) and proof.get("schema") == "journey_v2_planning_recovery_v1":
             return self._v2_planning_resume_context(
                 run_id, task_id, project_id, epoch, original, claimed[0], md, proof,
