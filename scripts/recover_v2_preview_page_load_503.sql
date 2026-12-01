@@ -121,7 +121,8 @@ begin
      where run_id=r.id and project_id=p.id and required and role in ('security','qa','operations'))<>3
     or exists(select 1 from public.factory_specialist_lane_jobs where run_id=r.id and required
        and (status is distinct from 'passed' or candidate_commit is distinct from v_sha
-       or project_id is distinct from p.id or lease_owner is not null or lease_expires_at is not null))
+       or project_id is distinct from p.id or completed_at is null or completed_at>now()
+       or lease_expires_at is not null))
     or not exists(select 1 from public.factory_evaluations where run_id=r.id and eval_type='github_ci'
        and status='success' and baseline_ref=v_sha and result->>'head_sha'=v_sha
        and result->>'ci_state'='success' and result->>'pr'=v_pr::text)

@@ -63,7 +63,7 @@ create table public.factory_runs(id uuid primary key,task_id uuid,journey_id uui
  lease_owner text,lease_expires_at timestamptz,metadata jsonb,finished_at timestamptz,last_error text);
 create table public.factory_tasks(id uuid primary key,project_id uuid,journey_id uuid,status text,updated_at timestamptz);
 create table public.factory_specialist_lane_jobs(run_id uuid,project_id uuid,role text,required boolean,status text,candidate_commit text,
- lease_owner text,lease_expires_at timestamptz);
+ lease_owner text,lease_expires_at timestamptz,completed_at timestamptz);
 create table public.factory_evaluations(id uuid primary key default gen_random_uuid(),run_id uuid,eval_type text,status text,
  baseline_ref text,result jsonb,created_at timestamptz default now());
 create table public.factory_deployments(run_id uuid,environment text,status text,metadata jsonb);
@@ -106,7 +106,7 @@ with psycopg.connect(DSN,autocommit=True) as db:
     db.execute("insert into public.factory_tasks(id,project_id,journey_id,status) values(%s,%s,%s,'failed')",
                (ids["task_id"],ids["project_id"],ids["journey_id"]))
     for role in ("security","qa","operations"):
-        db.execute("insert into public.factory_specialist_lane_jobs(run_id,project_id,role,required,status,candidate_commit) values(%s,%s,%s,true,'passed',%s)",(ids["run_id"],ids["project_id"],role,sha))
+        db.execute("insert into public.factory_specialist_lane_jobs(run_id,project_id,role,required,status,candidate_commit,lease_owner,completed_at) values(%s,%s,%s,true,'passed',%s,%s,now()-interval '3 minutes')",(ids["run_id"],ids["project_id"],role,sha,role+"-historical-worker"))
     for kind,status,ref,result in [
        ("github_ci","success",sha,{"head_sha":sha,"ci_state":"success","pr":11}),
        ("quality_gate","success",sha,{"passed":True}),
@@ -132,6 +132,8 @@ with psycopg.connect(DSN,autocommit=True) as db:
     changed("update public.factory_project_execution_controls set state='paused'","update public.factory_project_execution_controls set state='running'")
     changed("update public.factory_runs set lease_owner='busy'","update public.factory_runs set lease_owner=null")
     changed("update public.factory_specialist_lane_jobs set status='pending' where role='security'","update public.factory_specialist_lane_jobs set status='passed'")
+    changed("update public.factory_specialist_lane_jobs set lease_expires_at=now()+interval '5 minutes' where role='security'","update public.factory_specialist_lane_jobs set lease_expires_at=null")
+    changed("update public.factory_specialist_lane_jobs set completed_at=null where role='security'","update public.factory_specialist_lane_jobs set completed_at=now()-interval '3 minutes'")
     changed("update public.factory_evaluations set status='failure' where eval_type='github_ci'","update public.factory_evaluations set status='success' where eval_type='github_ci'")
     changed("update public.factory_project_state_snapshots set created_at=now()-interval '1 hour'","update public.factory_project_state_snapshots set created_at=now()")
     badproof=copy.deepcopy(proof);badproof["preview"]["v2_lineage"]["run_id"]=str(uuid4())
