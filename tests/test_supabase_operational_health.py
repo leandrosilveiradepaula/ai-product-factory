@@ -536,3 +536,13 @@ class Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReleasePolicyBlockedHealthTests(unittest.TestCase):
+    def test_policy_blocked_is_known_not_a_worker_failure(self):
+        runs=[{"id":"policy-blocked","status":"release_policy_blocked","lease_expires_at":None}]
+        with patch("urllib.request.urlopen",side_effect=[Response(runs),Response([]),Response([])]):
+            out=SupabaseOperationalHealthReader(url="https://x.supabase.co",secret_key="sb_secret_x").read()
+        self.assertEqual(out.failed_runs,0)
+        self.assertEqual(out.dead_letter_runs,0)
+        self.assertEqual(out.expired_leases,0)

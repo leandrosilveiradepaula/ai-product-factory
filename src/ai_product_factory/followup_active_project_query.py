@@ -9,7 +9,7 @@ generation in the privileged transactional epoch RPC.
 from __future__ import annotations
 
 
-_ALLOWED_STATUS = frozenset({"ci_pending", "preview_ready", "awaiting_release"})
+_ALLOWED_STATUS = frozenset({"ci_pending", "preview_ready", "awaiting_release", "release_policy_blocked"})
 
 _ACTIVE_EMBED = (
     "factory_tasks!inner("

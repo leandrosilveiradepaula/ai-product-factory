@@ -9,6 +9,7 @@ from datetime import datetime,timedelta,timezone
 
 from .supabase_server import resolve_supabase_server_config
 from .preview_eligibility import is_delivery_preview_run, is_quota_blocked_candidate
+from .late_release_reassessment import find_late_release_candidate
 
 
 class SupabaseScheduleProbe:
@@ -263,6 +264,12 @@ class SupabaseScheduleProbe:
                 if is_quota_blocked_candidate(run,blocks)
             }
 
+        ordinary_preview_work = any(str(run.get("id") or "") not in blocked_preview_runs for run in deliverable_previews)
+        # The same exact read-only selector is used by the worker. A blocked
+        # state alone never wakes a browser; all previously missing proofs
+        # must be newer, exact-run/SHA and valid under the original report.
+        late_preview_work = not ordinary_preview_work and find_late_release_candidate(self._get) is not None
+
         queued_ids = {str(t["id"]) for t in tasks if t.get("status") == "queued"}
         product_ids = {str(run.get("task_id")) for run in runs if str(run.get("status")) in {"created", "queued"} and str(run.get("task_id")) in queued_ids}
         portfolio_eligible_projects = {str(row.get("project_id")) for row in portfolio_candidates if row.get("project_id")}
@@ -301,6 +308,7 @@ class SupabaseScheduleProbe:
                 "queued_without_product_run_but_portfolio_eligible": eligible_queued_without_run,
                 "queued_without_product_run_and_not_portfolio_eligible": len(queued_ids - product_ids) - eligible_queued_without_run,
                 "preview_ready_runs": len(preview_runs),
+                "late_release_reassessment_work": late_preview_work,
                 "preview_manual_audit_only_runs": len(preview_runs)-len(deliverable_previews),
                 "preview_ready_older_than_24h": stale_preview_runs,
                 "preview_quota_blocked_runs": sum(str(run.get("id") or "") in blocked_preview_runs for run in preview_runs),
@@ -315,7 +323,7 @@ class SupabaseScheduleProbe:
             "specialist_security_work": "security" in specialist_roles,
             "specialist_qa_work": "qa" in specialist_roles,
             "specialist_operations_work": "operations" in specialist_roles,
-            "preview_work": any(str(run.get("id") or "") not in blocked_preview_runs for run in deliverable_previews),
+            "preview_work": ordinary_preview_work or late_preview_work,
             "release_work": signals["release_work"],
             "codex_manual_work": codex_manual_work,
         }

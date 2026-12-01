@@ -24,7 +24,7 @@ KNOWN_RUN_STATUSES = frozenset({
     "preparing_codex_manual", "awaiting_codex_manual", "awaiting_release",
     "awaiting_gate", "awaiting_human", "awaiting_ci", "ci_pending",
     "review_ready", "specialist_review_pending", "specialist_review_failed", "repair_pending",
-    "preview_ready", "completed", "integrated", "merged",
+    "preview_ready", "release_policy_blocked", "completed", "integrated", "merged",
     "failed", "failed_gate", "cancelled", "blocked", "planning", "routing",
     # Administratively superseded runs retain historical evidence, not work.
     "superseded",

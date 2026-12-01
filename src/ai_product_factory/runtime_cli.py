@@ -44,6 +44,7 @@ from .ci_repair_queue import DurableCIFailure,SupabaseCIRepairQueue
 from .github_loop import GitHubLoopAction
 from .release_followup_queue import SupabaseReleaseFollowupQueue
 from .preview_followup_queue import SupabasePreviewFollowupQueue
+from .late_release_reassessment import require_existing_late_preview
 from .project_preview_config import resolve_project_vercel_preview_config
 from .preview_policy import evaluate_preview_applicability
 from .preview_base_guard import verify_preview_base_compatibility
@@ -766,9 +767,14 @@ def run_specialist_once(role:str,worker_id:str)->dict:
   "repair":completed.get("repair"),"repair_recheck":completed.get("repair_recheck"),
   "traceability":completed.get("traceability")}
 
-def _assess_release_policy(*,run_id:str,candidate_commit:str,changed_files:tuple[str,...],risk:dict)->tuple[object,dict]:
+def _assess_release_policy(*,run_id:str,candidate_commit:str,changed_files:tuple[str,...],risk:dict,late_reassessment=None)->tuple[object,dict]:
  policy_store=SupabaseReleasePolicyStore()
  facts=policy_store.facts(run_id)
+ if late_reassessment is not None:
+  dod=facts.get("definition_of_done")
+  if (not isinstance(dod,dict) or dod.get("definition_id")!=late_reassessment.definition_id
+      or dod.get("version")!=late_reassessment.definition_version):
+   raise RuntimeError("Definition of Done changed during late release reassessment")
  health=SupabaseOperationalHealthReader().read()
  assessment=build_release_assessment(
   policy=load_default_release_policy(),
@@ -806,10 +812,11 @@ def run_preview_probe_once()->dict:
  # Prepare browser dependencies for this EXACT run+SHA, not just any Preview.
  # The advisory cursor advances here only, never twice within the workflow.
  item,waiting=_next_authorized_preview_with_cursor(
-  SupabasePreviewFollowupQueue(),SupabaseFollowupFairCursor())
+  SupabasePreviewFollowupQueue(include_late_reassessment=True),SupabaseFollowupFairCursor())
  if waiting:return {**waiting,"claimed":False,"preview_required":False}
  if item is None:return {"claimed":False,"status":"empty","preview_required":False}
  receipt={"run_id":item.run_id,"candidate_commit":item.candidate_commit}
+ late=getattr(item,"late_reassessment",None)
  github=GitHubRestAdapter(repository=item.repository)
  pr=github.get_pull_request(item.pr_number)
  if getattr(pr,"state","open")!="open" or getattr(pr,"merged",False):
@@ -824,6 +831,9 @@ def run_preview_probe_once()->dict:
  _require_current_preview_base(github,pr)
  changed_files=github.get_pull_request_files(item.pr_number)
  applicability=evaluate_preview_applicability(manifest=item.manifest,changed_files=changed_files)
+ if late is not None:
+  if not applicability.required:raise RuntimeError("late release requires original Preview policy")
+  require_existing_late_preview(item,github,pr)
  if not applicability.required:
   return {"claimed":True,"status":"ready","preview_required":False,
    "reason":applicability.reason,**receipt}
@@ -851,7 +861,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   try:canonical=str(uuid.UUID(expected_run_id))
   except ValueError:raise ValueError("invalid pinned Preview run ID") from None
   if canonical!=expected_run_id:raise ValueError("noncanonical pinned Preview run ID")
-  item=SupabasePreviewFollowupQueue().next_pending(required_run_id=expected_run_id)
+  item=SupabasePreviewFollowupQueue(include_late_reassessment=True).next_pending(required_run_id=expected_run_id)
   if item is None:
    return {"claimed":False,"status":"preview_candidate_unavailable",
     "run_id":expected_run_id}
@@ -861,11 +871,14 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
  else:
   item,waiting=_next_authorized_preview_with_cursor(
-   SupabasePreviewFollowupQueue(),SupabaseFollowupFairCursor())
+   SupabasePreviewFollowupQueue(include_late_reassessment=True),SupabaseFollowupFairCursor())
   if waiting:return waiting
   if item is None:return {"claimed":False,"status":"empty"}
+ late=getattr(item,"late_reassessment",None)
  github=GitHubRestAdapter(repository=item.repository)
  pr=github.get_pull_request(item.pr_number)
+ if late is not None and (getattr(pr,"state","open")!="open" or getattr(pr,"merged",False)):
+  raise RuntimeError("late release PR no longer open")
  if getattr(pr,"state","open")!="open" or getattr(pr,"merged",False):
   if getattr(pr,"merged",False):
    return {"claimed":False,"status":"merged_pr_requires_release_observation",
@@ -893,6 +906,9 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   )
  loop=AutonomousGitHubLoop(github,store)
  session=GitHubWorkSession(issue,item.branch,item.run_id,"","",pr)
+ if late is not None:
+  if not applicability.required:raise RuntimeError("late release requires original Preview policy")
+  require_existing_late_preview(item,github,pr)
  if not applicability.required:
   assessment,recorded=_assess_release_policy(
    run_id=item.run_id,candidate_commit=item.candidate_commit,changed_files=changed_files,
@@ -920,17 +936,23 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
  if not readiness.ready:return {"claimed":False,"status":"blocked","run_id":item.run_id,"missing":list(readiness.missing),"preview_mode":project_cfg.mode}
  wait=_external_backend_preview_wait(item)
  if wait:return wait
+ if late is not None and project_cfg.mode!="github":
+  raise RuntimeError("late release cannot create a deployment")
  if project_cfg.mode=="github":
   # Opt-in, server-side promotion only. A missing policy retains the existing
   # read-only discovery path, never implicitly authorizing a Git ref write.
   try:
-   promotion=promote_preview_candidate(
-    item=item,github=github,
-    check_epoch=lambda: _assert_project_followup(item),
-    audit=lambda event,payload: store.record_audit_event(
-     run_id=item.run_id,event_type=event,payload=payload,actor_ref="preview-followup",
-    ),
-   )
+   if late is not None:
+    # Do not create or advance any ref during a same-SHA reassessment.
+    require_existing_late_preview(item,github,pr)
+   else:
+    promotion=promote_preview_candidate(
+     item=item,github=github,
+     check_epoch=lambda: _assert_project_followup(item),
+     audit=lambda event,payload: store.record_audit_event(
+      run_id=item.run_id,event_type=event,payload=payload,actor_ref="preview-followup",
+     ),
+    )
   except ProjectFollowupPaused as exc:
    return _project_followup_waiting(item,exc)
   except PreviewPromotionBlocked as exc:
@@ -1006,7 +1028,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
    "browser_verified":False,"release_authorized":False,
    "reason":"http_503_session_backend"}
  except ValueError as exc:
-  if str(exc)=="preview requires successful browser/e2e evidence":
+  if str(exc)=="preview requires successful browser/e2e evidence" and late is None:
    store.fail_preview(item.run_id,candidate_commit=item.candidate_commit,reason=str(exc))
   raise
  # A successful browser check does not authorize release if the PR or
@@ -1017,6 +1039,11 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
      or refreshed_pr.head_sha!=item.candidate_commit):
   raise RuntimeError("GitHub PR identity changed during verified Preview")
  _require_current_preview_base(github,refreshed_pr)
+ if late is not None:
+  if verified.deployment.preview_url!=late.preview_url:
+   raise RuntimeError("late release Preview origin changed")
+  require_existing_late_preview(item,github,refreshed_pr)
+  SupabasePreviewFollowupQueue(include_late_reassessment=True).require_current_late_reassessment(item)
  store.record_resource_limit_signal(
   provider="vercel",resource_key="team",metric_key="deployments_daily",
   quality="unknown",source="preview-runtime-recovered",unit="deployments",window_key="rolling_24h",
@@ -1033,9 +1060,13 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   run_id=item.run_id,evidence_type="browser_evidence",status="passed",evidence_ref=verified.deployment.deployment_ref,
   metadata={"candidate_commit":item.candidate_commit}
  )
+ if late is not None:
+  store.record_audit_event(run_id=item.run_id,event_type="release.policy.late_evidence_reassessment",
+   payload=late.audit_payload(),actor_ref="preview-followup")
  assessment,recorded=_assess_release_policy(
   run_id=item.run_id,candidate_commit=item.candidate_commit,changed_files=changed_files,
   risk=getattr(item,"risk",{}) or {},
+  **({"late_reassessment":late} if late is not None else {}),
  )
  if assessment.decision.blocked:
   return {"claimed":True,"status":"release_policy_blocked","run_id":item.run_id,"pr_number":item.pr_number,
@@ -1043,6 +1074,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
    "policy_reasons":list(assessment.decision.reasons)}
  try:_assert_project_followup(item)
  except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
+ if late is not None:require_existing_late_preview(item,github,github.get_pull_request(item.pr_number))
  status=loop.finalize_verified_preview(session,verified)
  return {"claimed":True,"status":status,"run_id":item.run_id,"pr_number":item.pr_number,
   "preview_required":True,"preview_url":verified.deployment.preview_url,"deployment_ref":verified.deployment.deployment_ref,

@@ -15,6 +15,7 @@ from .followup_execution_epoch import run_followup_epoch
 from .followup_active_project_query import active_project_followup_query
 from .candidate_pr_receipt import validate_create_pr_candidate
 from .recovered_preview_ref import RecoveredPreviewRef, read_recovered_preview_ref
+from .late_release_reassessment import LateReleaseEvidence, find_late_release_candidate
 
 
 @dataclass(frozen=True)
@@ -36,12 +37,16 @@ class PreviewFollowupItem:
     request_id: str | None = None
     project_name: str | None = None
     recovered_preview_ref: RecoveredPreviewRef | None = None
+    late_reassessment: LateReleaseEvidence | None = None
 
 
 class SupabasePreviewFollowupQueue:
     """Read-only selector for one run that has green CI + quality gate evidence."""
 
-    def __init__(self, *, url: str | None = None, secret_key: str | None = None, service_role_key: str | None = None) -> None:
+    def __init__(self, *, url: str | None = None, secret_key: str | None = None, service_role_key: str | None = None, include_late_reassessment: bool = False) -> None:
+        if type(include_late_reassessment) is not bool:
+            raise ValueError("invalid late reassessment option")
+        self.include_late_reassessment = include_late_reassessment
         cfg=resolve_supabase_server_config(url=url,secret_key=secret_key,service_role_key=service_role_key)
         self.url=cfg.url
         self.headers=cfg.headers
@@ -76,10 +81,9 @@ class SupabasePreviewFollowupQueue:
         if required_run_id is not None:
             query+="&id=eq."+quote(required_run_id,safe="")
         runs=self._get(query)
-        if not runs:
-            return None
         cutoff=(datetime.now(timezone.utc)-timedelta(hours=24)).isoformat().replace("+00:00","Z")
         run=None
+        late_reassessment=None
         for row in runs:
             if not isinstance(row,dict) or not isinstance(row.get("id"),str):
                 raise RuntimeError("invalid Preview candidate identity")
@@ -97,6 +101,10 @@ class SupabasePreviewFollowupQueue:
                 continue
             run=row
             break
+        if run is None and self.include_late_reassessment:
+            late = find_late_release_candidate(self._get, exclude_run_ids=exclude_run_ids, required_run_id=required_run_id)
+            if late:
+                run, late_reassessment = late
         if run is None:
             return None
         execution_generation, require_execution_generation = run_followup_epoch(run)
@@ -168,4 +176,12 @@ class SupabasePreviewFollowupQueue:
             change_set_id=str((run.get("metadata") or {}).get("change_set_id") or "") or None,
             journey_binding=journey_binding,request_id=request_id,
             recovered_preview_ref=recovered_preview_ref,
+            late_reassessment=late_reassessment,
         )
+
+    def require_current_late_reassessment(self, item: PreviewFollowupItem) -> None:
+        if item.late_reassessment is None:
+            raise ValueError("late reassessment proof missing")
+        selected = find_late_release_candidate(self._get, required_run_id=item.run_id)
+        if selected is None or selected[1] != item.late_reassessment:
+            raise RuntimeError("late release evidence or report changed during verification")
