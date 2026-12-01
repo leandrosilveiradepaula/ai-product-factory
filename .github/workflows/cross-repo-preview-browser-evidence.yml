@@ -96,6 +96,7 @@ jobs:
           python-version: "3.12"
 
       - name: Require target application's authoritative Preview identity
+        id: identity
         shell: bash
         run: |
           set -euo pipefail
@@ -105,7 +106,7 @@ jobs:
           import re
           from urllib import parse,request
           from ai_product_factory.supabase_server import resolve_supabase_server_config
-          from ai_product_factory.preview_project_marker import require_exact_project_marker
+          from ai_product_factory.preview_project_marker import require_exact_project_title
 
           repository=os.environ["TARGET_REPOSITORY"]
           expected_text=os.environ["EXPECTED_TEXT"]
@@ -119,8 +120,10 @@ jobs:
           req=request.Request(path,headers=cfg.headers,method="GET")
           with request.urlopen(req,timeout=20) as response:
               rows=json.load(response)
-          require_exact_project_marker(rows,repository,expected_text)
-          print("first-party application identity is bound to the active Control Plane project")
+          expected_title=require_exact_project_title(rows,repository,expected_text)
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as fh:
+              fh.write(f"expected_title={expected_title}\n")
+          print("first-party heading and title are bound to the active Control Plane project")
           PY
 
       - name: Resolve exact target Vercel Preview
@@ -248,18 +251,22 @@ jobs:
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.url }}
           EXPECTED_TEXT: ${{ env.EXPECTED_TEXT }}
+          EXPECTED_TITLE: ${{ steps.identity.outputs.expected_title }}
         with:
           script: |
             const {randomUUID} = require("node:crypto");
             const {selectBrowserRun} = require(process.env.GITHUB_WORKSPACE + "/scripts/browser_run_correlation.cjs");
             const workflowId = "console-browser-evidence.yml";
             const requestId = randomUUID();
+            if (!process.env.EXPECTED_TITLE || process.env.EXPECTED_TITLE.length > 120)
+              throw new Error("authoritative project title missing");
             const {data: branch} = await github.rest.repos.getBranch({...context.repo,branch:"main"});
             const factorySha = branch.commit.sha;
             const started = Date.now();
             await github.rest.actions.createWorkflowDispatch({
               ...context.repo,workflow_id:workflowId,ref:"main",
-              inputs:{preview_url:process.env.PREVIEW_URL,expected_text:process.env.EXPECTED_TEXT,request_id:requestId},
+              inputs:{preview_url:process.env.PREVIEW_URL,expected_text:process.env.EXPECTED_TEXT,
+                      expected_title:process.env.EXPECTED_TITLE,request_id:requestId},
             });
             for(let attempt=0;attempt<90;attempt++){
               await new Promise(resolve=>setTimeout(resolve,5000));
@@ -288,6 +295,7 @@ jobs:
           VERIFIER_RUN_ID: ${{ steps.verifier.outputs.run_id }}
           VERIFIER_REQUEST_ID: ${{ steps.verifier.outputs.request_id }}
           VERIFIER_FACTORY_SHA: ${{ steps.verifier.outputs.factory_sha }}
+          VERIFIED_EXPECTED_TITLE: ${{ steps.identity.outputs.expected_title }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -305,7 +313,8 @@ jobs:
           verifier_request_id=os.environ.get("VERIFIER_REQUEST_ID","").strip()
           verifier_factory_sha=os.environ.get("VERIFIER_FACTORY_SHA","").strip()
           success=os.environ.get("EVIDENCE_SUCCESS","").lower()=="true"
-          if success and (not verifier_url or not verifier_id.isdecimal() or int(verifier_id)<=0
+          expected_title=os.environ.get("VERIFIED_EXPECTED_TITLE","").strip()
+          if success and (not expected_title or not verifier_url or not verifier_id.isdecimal() or int(verifier_id)<=0
               or not re.fullmatch(r"[0-9a-f]{40}",verifier_factory_sha)
               or not re.fullmatch(r"[0-9a-f-]{36}",verifier_request_id)):
               raise SystemExit("correlated browser provenance incomplete")
@@ -325,18 +334,24 @@ jobs:
                   return json.loads(raw) if raw else None
 
           encoded=parse.quote(repository,safe="")
-          projects=call("GET",f"/rest/v1/factory_projects?select=id&repository=eq.{encoded}&is_active=eq.true&limit=1")
-          if not isinstance(projects,list) or not projects:
+          projects=call("GET",f"/rest/v1/factory_projects?select=id,name,repository,is_active,manifest&repository=eq.{encoded}&is_active=eq.true&limit=2")
+          if not isinstance(projects,list) or len(projects)!=1:
               raise SystemExit("target repository is not an active Factory project")
           project_id=str(projects[0].get("id") or "")
           if not project_id:
               raise SystemExit("Factory project id missing")
+          if success:
+              from ai_product_factory.preview_project_marker import require_exact_project_title
+              if require_exact_project_title(projects,repository,os.environ["EXPECTED_TEXT"])!=expected_title:
+                  raise SystemExit("project title policy changed during browser verification")
 
           evidence={
               "candidate_commit":sha,
               "target_repository":repository,
               "preview":{
                   "provider":"vercel",
+                  "expected_title":expected_title or None,
+                  "expected_text":os.environ.get("EXPECTED_TEXT") or None,
                   "url":preview_url or None,
                   "status":"browser_verified" if success else "browser_failed",
                   "browser_verifier_run_url":verifier_url or None,

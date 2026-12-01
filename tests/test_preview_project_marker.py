@@ -1,7 +1,7 @@
 import unittest
 
 from ai_product_factory.preview_project_marker import (
-    ProjectMarkerBlocked, require_exact_project_marker,
+    ProjectMarkerBlocked, require_exact_project_marker, require_exact_project_title,
 )
 
 REPO = "owner/new-project"
@@ -33,3 +33,25 @@ class ProjectMarkerTests(unittest.TestCase):
         for rows in invalid:
             with self.subTest(rows=rows),self.assertRaises(ProjectMarkerBlocked):
                 require_exact_project_marker(rows,REPO,"Dark Channel Studio")
+
+    def test_document_title_is_bound_to_the_same_project_not_caller_heading(self):
+        self.assertEqual(require_exact_project_title([ROW],REPO,"Dark Channel Studio"),"Dark Channel Studio")
+        row={**ROW,"manifest":{"preview":{"required":True,"expected_text":"Entrar","expected_title":"Studio Login"}}}
+        self.assertEqual(require_exact_project_title([row],REPO,"Entrar"),"Studio Login")
+        with self.assertRaises(ProjectMarkerBlocked):
+            require_exact_project_title([row],REPO,"Studio Login")
+
+    def test_missing_or_provider_title_is_not_application_identity(self):
+        for invalid in (None,"","Sign in to Vercel","Authentication required","bad\nvalue","x"*121):
+            row={**ROW,"manifest":{"preview":{"required":True,"expected_title":invalid}}}
+            with self.subTest(invalid=invalid),self.assertRaises(ProjectMarkerBlocked):
+                require_exact_project_title([row],REPO,"Dark Channel Studio")
+
+    def test_console_title_cannot_be_overridden(self):
+        repository="leandrosilveiradepaula/ai-product-factory"
+        row={"repository":repository,"is_active":True,"name":"AI Product Factory",
+             "manifest":{"preview":{"required":True,"expected_text":"Entrar na Factory"}}}
+        self.assertEqual(require_exact_project_title([row],repository,"Entrar na Factory"),"AI Product Factory")
+        row["manifest"]["preview"]["expected_title"]="Other Studio"
+        with self.assertRaises(ProjectMarkerBlocked):
+            require_exact_project_title([row],repository,"Entrar na Factory")

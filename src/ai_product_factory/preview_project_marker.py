@@ -33,3 +33,25 @@ def require_exact_project_marker(rows: object, repository: str, expected_text: s
         or expected_text.strip() != marker.strip()):
         raise ProjectMarkerBlocked("requested_marker_not_project_identity")
     return marker.strip()
+
+
+_PROVIDER_TITLES = frozenset({
+    "sign in to vercel", "log in to vercel", "vercel authentication",
+    "deployment protection", "authentication required", "login", "sign in",
+})
+
+
+def require_exact_project_title(rows: object, repository: str, expected_text: str) -> str:
+    """Bind the document title to the same active project as its heading."""
+    require_exact_project_marker(rows, repository, expected_text)
+    project = rows[0]
+    preview = project["manifest"]["preview"]
+    title = preview.get("expected_title", project.get("name"))
+    if (type(title) is not str or not 1 <= len(title.strip()) <= 120
+        or any(ord(c) < 32 or ord(c) == 127 for c in title)
+        or title.strip().lower() in _PROVIDER_TITLES):
+        raise ProjectMarkerBlocked("project_preview_title_invalid")
+    title = title.strip()
+    if repository == "leandrosilveiradepaula/ai-product-factory" and title != "AI Product Factory":
+        raise ProjectMarkerBlocked("factory_console_title_override_forbidden")
+    return title
