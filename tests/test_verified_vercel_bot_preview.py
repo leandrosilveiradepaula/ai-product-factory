@@ -31,7 +31,79 @@ def fixtures():
             "pulls": pulls, "statuses": statuses, "comments": comments}
 
 
+def v2_fixtures():
+    p = fixtures()
+    journey_id = "793436a9-a2ad-4040-b2f1-b3a89963cc9c"
+    branch = "factory/journey-" + journey_id
+    p["pulls"][0]["head"]["ref"] = branch
+    digest = "c" * 64
+    project_id, request_id, cs_id, run_id = "project", "request", "change-set", "run"
+    binding = {"journey_id": journey_id, "project_id": project_id, "request_id": request_id,
+               "repository": REPO, "source_commit": "b"*40, "source_ref": "main",
+               "source_mode": "main_snapshot", "integration_branch": branch, "preview_base_ref": "main",
+               "release_base_ref": "main", "execution_generation": 1, "policy_version": 1,
+               "policy_digest": digest, "binding_version": 2}
+    rows = {
+        "factory_projects": {"id": project_id, "repository": REPO, "is_active": True,
+                             "manifest": {"preview": {"required": True, "provider": "vercel",
+                                                      "mode": "github", "project_name": "studio"},
+                                          "journey_delivery_binding_v2": {"enabled": True,"version": 1,"digest": digest}}},
+        "factory_journeys": {"id": journey_id, "project_id": project_id, "request_id": request_id,
+                             "state": "executing", "candidate_commit": None, "source_commit": "b"*40,
+                             "execution_generation": 1, "project_policy_version": 1,
+                             "binding_version": 2, "policy_digest": digest, "binding": binding},
+        "factory_project_execution_controls": {"project_id": project_id, "state": "running", "generation": 1},
+        "factory_change_sets": {"id": cs_id, "project_id": project_id, "journey_id": journey_id,
+                                "status": "ci_pending", "candidate_commit": SHA, "integration_branch": branch,
+                                "release_run_id": run_id,
+                                "metadata": {"integration_release_request": {"pr_number": 2,"branch": branch,"candidate_commit": SHA},
+                                             "integration_epoch_receipt": {"project_id": project_id,"generation": 1,"candidate_commit": SHA}}},
+        "factory_runs": {"id": run_id, "journey_id": journey_id, "candidate_commit": SHA, "branch_name": branch,
+                         "metadata": {"source": "change-set", "change_set_id": cs_id, "execution_generation": 1}},
+    }
+    p["read_v2"] = lambda table, params: [rows[table]] if table in rows else []
+    return p, rows
+
+
 class VerifiedVercelBotPreviewTests(unittest.TestCase):
+    def test_v2_requires_real_current_delivery_binding(self):
+        p, _ = v2_fixtures()
+        self.assertEqual(resolve_verified_vercel_bot_preview(**p), PREVIEW)
+        p.pop("read_v2")
+        with self.assertRaises(VercelPreviewWitnessBlocked):
+            resolve_verified_vercel_bot_preview(**p)
+
+    def test_v2_blocks_cross_journey_epoch_policy_pr_sha_and_provider_drift(self):
+        cases = [
+            lambda p,r: r["factory_journeys"].update(id="other"),
+            lambda p,r: r["factory_journeys"].update(candidate_commit="b"*40),
+            lambda p,r: r["factory_journeys"]["binding"].update(request_id="other"),
+            lambda p,r: r["factory_project_execution_controls"].update(state="paused"),
+            lambda p,r: r["factory_project_execution_controls"].update(generation=2),
+            lambda p,r: r["factory_projects"]["manifest"]["journey_delivery_binding_v2"].update(digest="d"*64),
+            lambda p,r: r["factory_projects"]["manifest"]["preview"].update(project_name="another"),
+            lambda p,r: r["factory_change_sets"]["metadata"]["integration_release_request"].update(pr_number=3),
+            lambda p,r: r["factory_change_sets"].update(candidate_commit="d"*40),
+            lambda p,r: r["factory_change_sets"].update(status="superseded"),
+            lambda p,r: r["factory_runs"].update(journey_id="other"),
+            lambda p,r: p["pulls"][0]["head"].update(ref="factory/journey-793436a9"),
+            lambda p,r: p["pulls"][0]["base"].update(ref="preview/other"),
+            lambda p,r: r.pop("factory_runs"),
+        ]
+        for mutation in cases:
+            with self.subTest(mutation=repr(mutation)):
+                p, rows = v2_fixtures()
+                mutation(p, rows)
+                with self.assertRaises(VercelPreviewWitnessBlocked):
+                    resolve_verified_vercel_bot_preview(**p)
+
+    def test_legacy_does_not_need_or_consult_v2_reader(self):
+        p = fixtures()
+        def fail(*args):
+            self.fail("legacy must not read V2 state")
+        p["read_v2"] = fail
+        self.assertEqual(resolve_verified_vercel_bot_preview(**p), PREVIEW)
+
     def test_exact_sha_status_and_authenticated_bot_same_deployment(self):
         self.assertEqual(resolve_verified_vercel_bot_preview(**fixtures()), PREVIEW)
 

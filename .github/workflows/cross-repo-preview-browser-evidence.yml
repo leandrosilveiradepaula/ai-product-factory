@@ -133,8 +133,9 @@ jobs:
           import os
           import re
           import time
-          from urllib import request
+          from urllib import request, parse
           from ai_product_factory.github_auth import resolve_github_token
+          from ai_product_factory.supabase_server import resolve_supabase_server_config
 
           repository=os.environ["TARGET_REPOSITORY"].strip()
           sha=os.environ["CANDIDATE_SHA"].strip()
@@ -154,6 +155,16 @@ jobs:
               req=request.Request("https://api.github.com"+path,headers=headers)
               with request.urlopen(req,timeout=30) as response:
                   return json.loads(response.read().decode())
+
+          def read_v2(table,params):
+              if table not in {"factory_projects","factory_journeys","factory_project_execution_controls",
+                               "factory_change_sets","factory_runs"}:
+                  raise SystemExit("untrusted Preview lineage read")
+              cfg=resolve_supabase_server_config()
+              req=request.Request(cfg.url.rstrip("/")+"/rest/v1/"+table+"?"+parse.urlencode(params),
+                                  headers=cfg.headers,method="GET")
+              with request.urlopen(req,timeout=20) as response:
+                  return json.load(response)
 
           commit=get(f"/repos/{repository}/commits/{sha}")
           if str(commit.get("sha") or "") != sha:
@@ -207,7 +218,7 @@ jobs:
                       comments=get(f"/repos/{repository}/issues/{pulls[0]['number']}/comments?per_page=100")
                       preview_url=resolve_verified_vercel_bot_preview(
                           repository=repository,candidate_sha=sha,
-                          pulls=pulls,statuses=statuses,comments=comments,
+                          pulls=pulls,statuses=statuses,comments=comments,read_v2=read_v2,
                       )
               if preview_url:
                   break
