@@ -67,6 +67,8 @@ import time
 from pathlib import Path
 
 TIMER="ai-product-factory-vps-wake.timer"
+SERVICE="ai-product-factory-vps-wake.service"
+MANAGER="org.freedesktop.systemd1"
 CREDENTIAL="vps-wake-attestation.pem"
 RECEIPT_WORKFLOW="control-plane-oidc-preflight.yml"
 RECEIPT_STATE="attestation-state.json"
@@ -139,21 +141,118 @@ def _recent_receipt(state, sha, token, *, opener):
         return False
 
 
+class TimerIdentityUnavailable(ValueError):
+    """Sanitized diagnostic; never expose bus response or environment."""
+
+
+def _timer_require(condition, reason):
+    if not condition:
+        raise TimerIdentityUnavailable(reason)
+
+
+def _manager_properties(unit, interface, properties):
+    """Read fixed typed properties from PID 1 without inherited credentials."""
+    _timer_require(isinstance(unit,str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,160}",unit),
+                   "timer_manager_unit_invalid")
+    path="/org/freedesktop/systemd1/unit/"+re.sub(
+        r"[^A-Za-z0-9]",lambda m:"_%02x"%ord(m.group()),unit)
+    try:
+        result=subprocess.run(["/usr/bin/busctl","--system","--json=short",
+            "--no-pager","--timeout=3s","get-property",MANAGER,path,
+            MANAGER+"."+interface,*[name for name,_ in properties]],
+            env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=5,check=True)
+        _timer_require(0<len(result.stdout)<=8192,"timer_manager_response_invalid")
+        rows=[json.loads(line) for line in result.stdout.decode("utf-8").splitlines()]
+    except (OSError,UnicodeError,json.JSONDecodeError,subprocess.SubprocessError):
+        raise TimerIdentityUnavailable("timer_manager_read_unavailable") from None
+    _timer_require(len(rows)==len(properties),"timer_manager_response_invalid")
+    values={}
+    for (name,kind),row in zip(properties,rows):
+        _timer_require(isinstance(row,dict) and set(row)=={"type","data"}
+                       and row["type"]==kind,"timer_manager_response_invalid")
+        value=row["data"]
+        if kind in ("t","u"):
+            valid=type(value) is int and 0<=value<(2**64 if kind=="t" else 2**32)
+        elif kind=="s":
+            valid=isinstance(value,str) and len(value)<=512
+        elif kind=="ay":
+            valid=(isinstance(value,list) and len(value)==16
+                   and all(type(v) is int and 0<=v<=255 for v in value))
+        elif kind=="as":
+            valid=(isinstance(value,list) and len(value)<=32
+                   and all(isinstance(v,str) and len(v)<=160 for v in value))
+        else:
+            valid=False
+        _timer_require(valid,"timer_manager_response_invalid")
+        values[name]=value
+    return values
+
+
+def manager_timer_activation(env, *, timer=TIMER, service=SERVICE,
+                             read=None, process_id=None, clocks=None):
+    """Bind live oneshot to timer transition, not best-effort trigger clocks.
+
+    Reject manual start after a tick (waiting/elapsed), a timer fired while
+    a manual process was already running (process predates trigger), stale
+    manager state and wrong PID/invocation. Preserve original 120s window.
+    """
+    invocation=env.get("INVOCATION_ID","")
+    _timer_require(env.get("TRIGGER_UNIT")==timer,"manual_or_unidentified_trigger")
+    _timer_require(isinstance(invocation,str) and re.fullmatch(r"[0-9a-f]{32}",invocation)
+                   and invocation!="0"*32,"timer_invocation_invalid")
+    read=_manager_properties if read is None else read
+    process_id=os.getpid() if process_id is None else process_id
+    clocks=(lambda:(time.time_ns()//1000,time.monotonic_ns()//1000)) if clocks is None else clocks
+    timer_fields=(("Id","s"),("ActiveState","s"),("SubState","s"),("Triggers","as"))
+    time_fields=(("LastTriggerUSec","t"),("LastTriggerUSecMonotonic","t"),("Unit","s"))
+    first=read(timer,"Unit",timer_fields)
+    _timer_require(first=={"Id":timer,"ActiveState":"active","SubState":"running",
+                            "Triggers":[service]},"timer_manager_not_running")
+    trigger=read(timer,"Timer",time_fields)
+    unit=read(service,"Unit",(("Id","s"),("ActiveState","s"),("SubState","s"),
+                              ("InvocationID","ay"),("TriggeredBy","as")))
+    proc=read(service,"Service",(("Type","s"),("MainPID","u"),("ExecMainPID","u"),
+                   ("ExecMainStartTimestamp","t"),("ExecMainStartTimestampMonotonic","t")))
+    _timer_require(unit=={"Id":service,"ActiveState":"activating","SubState":"start",
+                         "InvocationID":list(bytes.fromhex(invocation)),
+                         "TriggeredBy":[timer]} and proc["Type"]=="oneshot"
+                   and type(process_id) is int and process_id>0
+                   and proc["MainPID"]==proc["ExecMainPID"]==process_id
+                   and trigger["Unit"]==service,"timer_manager_invocation_unbound")
+    _timer_require(read(timer,"Unit",timer_fields)==first
+                   and read(timer,"Timer",time_fields)==trigger,
+                   "timer_manager_snapshot_changed")
+    real,mono=clocks()
+    t_real=trigger["LastTriggerUSec"]
+    t_mono=trigger["LastTriggerUSecMonotonic"]
+    p_real=proc["ExecMainStartTimestamp"]
+    p_mono=proc["ExecMainStartTimestampMonotonic"]
+    _timer_require(all(type(v) is int and v>0 for v in
+                       (real,mono,t_real,t_mono,p_real,p_mono)),
+                   "timer_manager_clock_invalid")
+    limit=120_000_000
+    _timer_require(0<=p_mono-t_mono<=limit and 0<=mono-p_mono<=limit
+                   and 0<=mono-t_mono<=limit
+                   and 0<=p_real-t_real<=limit and 0<=real-p_real<=limit
+                   and 0<=real-t_real<=limit
+                   and abs((real-t_real)-(mono-t_mono))<=2_000_000
+                   and abs((p_real-t_real)-(p_mono-t_mono))<=2_000_000,
+                   "timer_manager_clock_unbound")
+    return {"invocation_id":invocation,"trigger_usec":t_real,
+            "trigger_monotonic_usec":t_mono,"clock_source":"systemd_manager"}
+
+
 def attested_dispatch(token, *, env=None, opener=urllib.request.urlopen):
     env=os.environ if env is None else env
-    now=int(time.time())
-    if env.get("TRIGGER_UNIT")!=TIMER:
+    try:
+        identity=manager_timer_activation(env)
+    except TimerIdentityUnavailable as exc:
+        # Unavailable/untrusted proof permits only the ordinary wake.
         return {"result":dispatch(token=token,opener=opener),"attested":False,
-                "reason":"manual_or_unidentified_trigger"}
-    trigger=env.get("TRIGGER_TIMER_REALTIME_USEC","")
-    invocation=env.get("INVOCATION_ID","")
-    if not trigger.isdecimal() or not re.fullmatch(r"[0-9a-f]{32}",invocation):
-        return {"result":dispatch(token=token,opener=opener),"attested":False,
-                "reason":"timer_identity_unavailable"}
-    trigger_usec=int(trigger)
-    if not 0<=now-trigger_usec//1_000_000<=120:
-        return {"result":dispatch(token=token,opener=opener),"attested":False,
-                "reason":"timer_identity_stale"}
+                "reason":str(exc)}
+    trigger_usec=identity["trigger_usec"]
+    invocation=identity["invocation_id"]
     credential=Path(env["CREDENTIALS_DIRECTORY"])/CREDENTIAL
     state=Path(env["STATE_DIRECTORY"])/RECEIPT_STATE
     rid=None
@@ -167,12 +266,16 @@ def attested_dispatch(token, *, env=None, opener=urllib.request.urlopen):
             raise ValueError("source_identity_unavailable")
         if _recent_receipt(state,sha,token,opener=opener):
             return {"result":"accepted","run_id":rid,"attested":False,"receipt_recent":True}
+        issued_at=int(time.time())
+        if not 0<=issued_at-trigger_usec//1_000_000<=120:
+            return {"result":"accepted","run_id":rid,"attested":False,
+                    "reason":"attestation_window_elapsed"}
         content=Path(__file__).read_bytes()
         blob=hashlib.sha1(("blob "+str(len(content))+"\0").encode()+content,
                           usedforsecurity=False).hexdigest()
         payload={"version":1,"repository":REPOSITORY,"workflow":".github/workflows/"+WORKFLOW,
                  "timer":TIMER,"invocation_id":invocation,"trigger_usec":trigger_usec,
-                 "issued_at":int(time.time()),"run_id":rid,"source_sha":sha,"signer_blob":blob}
+                 "issued_at":issued_at,"run_id":rid,"source_sha":sha,"signer_blob":blob}
         envelope=_sign(payload,credential)
         receipt_id=_dispatch_id(token,RECEIPT_WORKFLOW,
             {"vps_wake_receipt":json.dumps(envelope,separators=(",",":"))},opener=opener)
@@ -180,7 +283,9 @@ def attested_dispatch(token, *, env=None, opener=urllib.request.urlopen):
         temp.write_text(json.dumps({"sha":sha,"receipt_run_id":receipt_id,
                                     "issued_at":payload["issued_at"]}),encoding="utf-8")
         temp.replace(state)
-        return {"result":"accepted","run_id":rid,"receipt_run_id":receipt_id,"attested":True}
+        return {"result":"accepted","run_id":rid,"receipt_run_id":receipt_id,"attested":True,
+                "clock_source":identity["clock_source"],"trigger_usec":trigger_usec,
+                "invocation_id":invocation}
     except (OSError,ValueError,KeyError,TypeError,urllib.error.URLError,subprocess.SubprocessError):
         # The initial dispatch may already have been accepted. Never retry it,
         # never claim proof, and never print credential or response contents.
