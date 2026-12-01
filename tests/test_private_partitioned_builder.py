@@ -223,6 +223,7 @@ class PartitionTests(unittest.TestCase):
         executor=ModelExecutor(primary=metered)
         selected=select_partitioned_private_producer(executor,fallback,checkpoint=lambda:None,deadline=720)
         self.assertEqual(selected.executor.budget.max_primary_calls_per_task,12)
+        self.assertTrue(selected.compact_protocol)
         self.assertEqual(executor.budget.max_primary_calls_per_task,6)
         custom=ModelExecutor(primary=metered,budget=ModelBudget(max_primary_calls_per_task=3))
         selected=select_partitioned_private_producer(custom,fallback,checkpoint=lambda:None,deadline=720)

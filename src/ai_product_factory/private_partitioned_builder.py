@@ -19,6 +19,7 @@ from .models import ExecutionRoute
 from .private_chat_provider import SqlInfodiveProvider
 from .private_model_metering import MeteredPrivateProvider
 from .work_unit_context import enforce_write_scopes, redact_repository_text
+from . import private_compact_edits as compact_edits
 
 
 def _safe_literal(path: str) -> bool:
@@ -76,7 +77,7 @@ def _schema(path: str, *, existing: bool) -> dict:
 
 class PartitionedPrivateProducer:
     def __init__(self, executor, fallback, *, checkpoint, deadline, timeout_seconds,
-                 max_tokens, clock=time.monotonic):
+                 max_tokens, clock=time.monotonic, compact_protocol=False):
         self.executor = executor
         self.fallback = fallback
         self.checkpoint = checkpoint
@@ -84,6 +85,7 @@ class PartitionedPrivateProducer:
         self.timeout_seconds = timeout_seconds
         self.max_tokens = max_tokens
         self.clock = clock
+        self.compact_protocol = compact_protocol
 
     def produce(self, item):
         packet = getattr(item, "context_packet", None)
@@ -150,7 +152,10 @@ class PartitionedPrivateProducer:
                 context["repository_snapshot"] = {**original, **staged}
                 prior = staged.get(path, original.get(path))
                 existing = prior is not None
-                context = compact_line_context(context, (path,))
+                if self.compact_protocol:
+                    context = compact_edits.project_context(context, path, prior, tuple(staged))
+                else:
+                    context = compact_line_context(context, (path,))
                 context["partition"] = {
                     "target": path, "ordered_targets": ordered,
                     "completed_targets": ordered[:i],
@@ -199,6 +204,10 @@ class PartitionedPrivateProducer:
                     "Finish the entire JSON object before the output limit. "
                     f"Target no more than {target_tokens} output tokens."
                 )
+                if self.compact_protocol:
+                    schema = compact_edits.response_schema(
+                        path, prior, schema["properties"]["decision_needed"])
+                    objective = compact_edits.objective(path, prior, target_tokens)
                 result = self.executor.execute(ExecutionRoute.DIRECT, ModelRequest(
                     task_id=item.task_id, run_id=item.run_id, objective=objective,
                     context=encoded, files=(path,), output_schema=schema,
@@ -207,6 +216,8 @@ class PartitionedPrivateProducer:
                                  "Do not include secrets or alter authorized security boundaries.",
                                  "Keep native tests and independent delivery gates intact.")))
                 self.checkpoint()
+                if self.compact_protocol:
+                    compact_edits.assert_no_secret(result.output)
                 if result.output_limit_reached or result.output_truncated:
                     if retried_format or not may_continue:
                         raise ValueError("partition output reached provider limit; no partial artifact accepted")
@@ -228,7 +239,17 @@ class PartitionedPrivateProducer:
                     retried_format = True
                     discarded_reason = "incomplete JSON"
                     continue
-                required = set(schema["required"])
+                if self.compact_protocol:
+                    try:
+                        row = compact_edits.normalize_response(row, path=path, prior=prior)
+                    except compact_edits.CompactEditFormatError as exc:
+                        if retried_format or not may_continue:
+                            raise ValueError("private compact edit contract failed for " + path
+                                             + ": " + str(exc)) from None
+                        retried_format = True
+                        discarded_reason = str(exc)
+                        continue
+                required = set(_schema(path, existing=existing)["required"])
                 # A non-strict private server may omit unused envelope fields.
                 # Unknown fields, a conflicting explicit target, or secrets
                 # are NOT formatting problems and never receive a retry.
@@ -324,4 +345,4 @@ def select_partitioned_private_producer(executor, fallback, *, checkpoint, deadl
     return PartitionedPrivateProducer(
         partition_executor, fallback, checkpoint=checkpoint, deadline=deadline,
         timeout_seconds=provider.underlying.config.timeout_seconds,
-        max_tokens=provider.underlying.config.max_tokens)
+        max_tokens=provider.underlying.config.max_tokens, compact_protocol=True)
