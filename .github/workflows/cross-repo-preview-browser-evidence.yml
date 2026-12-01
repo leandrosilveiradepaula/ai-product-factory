@@ -106,7 +106,7 @@ jobs:
           import re
           from urllib import parse,request
           from ai_product_factory.supabase_server import resolve_supabase_server_config
-          from ai_product_factory.preview_project_marker import require_exact_project_title
+          from ai_product_factory.preview_project_marker import require_exact_project_marker, require_exact_project_title
 
           repository=os.environ["TARGET_REPOSITORY"]
           expected_text=os.environ["EXPECTED_TEXT"]
@@ -120,6 +120,7 @@ jobs:
           req=request.Request(path,headers=cfg.headers,method="GET")
           with request.urlopen(req,timeout=20) as response:
               rows=json.load(response)
+          require_exact_project_marker(rows,repository,expected_text)
           expected_title=require_exact_project_title(rows,repository,expected_text)
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as fh:
               fh.write(f"expected_title={expected_title}\n")
@@ -175,6 +176,7 @@ jobs:
 
           host_pattern=re.compile(r"([A-Za-z0-9][A-Za-z0-9-]*\.vercel\.app)")
           preview_url=None
+          verified_lineage={}
           for _ in range(40):
               combined=get(f"/repos/{repository}/commits/{sha}/status")
               statuses=combined.get("statuses") or []
@@ -222,6 +224,7 @@ jobs:
                       preview_url=resolve_verified_vercel_bot_preview(
                           repository=repository,candidate_sha=sha,
                           pulls=pulls,statuses=statuses,comments=comments,read_v2=read_v2,
+                          verified_lineage=verified_lineage,
                       )
               if preview_url:
                   break
@@ -235,6 +238,7 @@ jobs:
               fh.write(f"url={preview_url}\n")
               fh.write(f"candidate_sha={sha}\n")
               fh.write(f"target_repository={repository}\n")
+              fh.write("v2_lineage="+json.dumps(verified_lineage,separators=(",",":"))+"\n")
           print(json.dumps({
               "status":"ready",
               "repository":repository,
@@ -296,6 +300,7 @@ jobs:
           VERIFIER_REQUEST_ID: ${{ steps.verifier.outputs.request_id }}
           VERIFIER_FACTORY_SHA: ${{ steps.verifier.outputs.factory_sha }}
           VERIFIED_EXPECTED_TITLE: ${{ steps.identity.outputs.expected_title }}
+          VERIFIED_V2_LINEAGE: ${{ steps.preview.outputs.v2_lineage }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -314,6 +319,12 @@ jobs:
           verifier_factory_sha=os.environ.get("VERIFIER_FACTORY_SHA","").strip()
           success=os.environ.get("EVIDENCE_SUCCESS","").lower()=="true"
           expected_title=os.environ.get("VERIFIED_EXPECTED_TITLE","").strip()
+          v2_lineage=json.loads(os.environ.get("VERIFIED_V2_LINEAGE") or "{}")
+          if not isinstance(v2_lineage,dict):
+              raise SystemExit("invalid V2 Preview provenance")
+          if success and v2_lineage and (v2_lineage.get("repository")!=repository
+              or v2_lineage.get("candidate_commit")!=sha or v2_lineage.get("preview_url")!=preview_url):
+              raise SystemExit("V2 Preview lineage changed")
           if success and (not expected_title or not verifier_url or not verifier_id.isdecimal() or int(verifier_id)<=0
               or not re.fullmatch(r"[0-9a-f]{40}",verifier_factory_sha)
               or not re.fullmatch(r"[0-9a-f-]{36}",verifier_request_id)):
@@ -352,6 +363,7 @@ jobs:
                   "provider":"vercel",
                   "expected_title":expected_title or None,
                   "expected_text":os.environ.get("EXPECTED_TEXT") or None,
+                  "v2_lineage":v2_lineage or None,
                   "url":preview_url or None,
                   "status":"browser_verified" if success else "browser_failed",
                   "browser_verifier_run_url":verifier_url or None,
