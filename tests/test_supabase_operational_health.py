@@ -59,6 +59,50 @@ class Tests(unittest.TestCase):
         self.assertEqual(health.failed_runs,0)
         self.assertEqual(health.dead_letter_runs,0)
 
+    def test_superseded_historical_runs_do_not_hide_active_failures_or_costs(self):
+        # Issue #1659 reconciled two obsolete manual Preview audit runs to
+        # superseded. The complete health scan must still see real failures,
+        # expired leases and all cost records, including older pages.
+        first=[{"id":f"run-{i:04d}","status":"completed"} for i in range(200)]
+        older=[
+            {"id":"audit-2","task_id":"old-2","status":"superseded",
+             "lease_owner":None,"lease_expires_at":None,"last_error":"historical error"},
+            {"id":"audit-1","task_id":"old-1","status":"superseded",
+             "lease_owner":None,"lease_expires_at":None,"last_error":"maximum attempts reached"},
+            {"id":"active-failed","task_id":"failed-task","status":"failed",
+             "last_error":"maximum attempts reached","lease_expires_at":None},
+            {"id":"active-lease","status":"running",
+             "lease_expires_at":"2026-11-30T00:00:00Z"},
+        ]
+        usage=[{"id":1,"tool_family":"model","estimated_cost":"0.25"},
+               {"id":2,"tool_family":"openai","estimated_cost":None}]
+        with patch("urllib.request.urlopen",side_effect=[
+            Response(first),Response(older),Response([{"id":"failed-task","status":"failed"}]),
+            Response([]),Response(usage)
+        ]) as calls:
+            health=SupabaseOperationalHealthReader(
+                url="https://x.supabase.co",secret_key="sb_secret_x"
+            ).read(now=datetime(2026,12,1,tzinfo=timezone.utc))
+        self.assertEqual(health.failed_runs,1)
+        self.assertEqual(health.dead_letter_runs,1)
+        self.assertEqual(health.expired_leases,1)
+        self.assertEqual(health.stale_preview_runs,0)
+        self.assertEqual(health.known_cost,Decimal("0.25"))
+        self.assertEqual(health.unknown_cost_events,1)
+        self.assertIn("lease_owner",calls.call_args_list[0].args[0].full_url)
+        self.assertIn("id=in.(failed-task)",calls.call_args_list[2].args[0].full_url)
+        self.assertTrue(all(call.args[0].get_method()=="GET" for call in calls.call_args_list))
+
+    def test_superseded_run_with_lease_fails_closed(self):
+        for lease in ({"lease_owner":"worker"}, {"lease_expires_at":"2026-12-01T00:00:00Z"}):
+            with self.subTest(lease=lease),patch("urllib.request.urlopen",side_effect=[
+                Response([{"id":"contradictory","status":"superseded",**lease}])
+            ]):
+                with self.assertRaisesRegex(RuntimeError,"superseded run health inventory contains a lease"):
+                    SupabaseOperationalHealthReader(
+                        url="https://x.supabase.co",secret_key="sb_secret_x"
+                    ).read()
+
     def test_unrecognized_run_status_still_fails_closed(self):
         with patch("urllib.request.urlopen",side_effect=[
             Response([{"id":"unexpected","status":"unrecognized_future_state"}])

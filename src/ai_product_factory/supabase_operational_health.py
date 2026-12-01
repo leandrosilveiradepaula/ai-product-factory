@@ -26,6 +26,8 @@ KNOWN_RUN_STATUSES = frozenset({
     "review_ready", "specialist_review_pending", "specialist_review_failed", "repair_pending",
     "preview_ready", "completed", "integrated", "merged",
     "failed", "failed_gate", "cancelled", "blocked", "planning", "routing",
+    # Administratively superseded runs retain historical evidence, not work.
+    "superseded",
 })
 
 
@@ -115,7 +117,7 @@ class SupabaseOperationalHealthReader:
         last_id: str | None = None
         for page in range(MAX_RUN_PAGES):
             batch=self._get(
-                "factory_runs?select=id,task_id,status,attempt_count,last_error,lease_expires_at,created_at,candidate_commit"
+                "factory_runs?select=id,task_id,status,attempt_count,last_error,lease_owner,lease_expires_at,created_at,candidate_commit"
                 "&order=created_at.desc,id.desc"
                 f"&limit={RUN_PAGE_SIZE}&offset={page*RUN_PAGE_SIZE}"
             )
@@ -129,6 +131,10 @@ class SupabaseOperationalHealthReader:
                     raise RuntimeError("run health inventory has invalid or duplicate ID")
                 if row.get("status") not in KNOWN_RUN_STATUSES:
                     raise RuntimeError("run health inventory contains unknown status")
+                if row.get("status") == "superseded" and (
+                    row.get("lease_owner") is not None or row.get("lease_expires_at") is not None
+                ):
+                    raise RuntimeError("superseded run health inventory contains a lease")
                 created=row.get("created_at")
                 if created is not None:
                     try:
