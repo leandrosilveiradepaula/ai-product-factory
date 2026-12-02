@@ -21,6 +21,8 @@ from .ci_repair_readonly_imports import resolve_verified_readonly_imports
 from .ci_native_vitest_alias_repair import verified_native_vitest_alias_patch
 from .verified_callsite_context import discover_verified_readonly_callers
 from .verified_source_projection import verified_editable_projection
+from .required_contract_context import declared_contract_paths, require_disjoint_contracts
+from .generated_node_syntax import require_node_for_known_targets, verify_node_syntax
 
 
 @dataclass(frozen=True)
@@ -385,6 +387,7 @@ class ChangeSetBuilderWorker:
         explicit=assignment.get("context_paths") if isinstance(assignment.get("context_paths"),list) else []
         all_paths=self.github.list_file_paths(ref=base_commit)
         governance=self._governance_paths(all_paths)
+        declared=declared_contract_paths(source,all_paths)
         continuation=(
             source.get("project_kind")=="greenfield"
             and isinstance(source.get("wave"),int)
@@ -397,7 +400,7 @@ class ChangeSetBuilderWorker:
         # keyword-ranked repository context would otherwise be empty. Require
         # the explicit foundation task + first wave + fully-known semantic
         # scope map before permitting narrowly bounded file creation.
-        if not explicit:
+        if not explicit and not declared:
             scaffold_scopes=self._greenfield_scopes(
                 source=source,all_paths=all_paths,assignment=assignment,
             )
@@ -438,6 +441,8 @@ class ChangeSetBuilderWorker:
                 ]
                 context_paths.extend(sorted(path for path in all_paths
                     if path.startswith("src/") and path.endswith(self._TEXT_EXTENSIONS))[:3])
+            if not context_paths:
+                context_paths=list(declared)
             if not context_paths:
                 raise RuntimeError("repository context discovery found no relevant files; replan with explicit context_paths")
 
@@ -551,7 +556,7 @@ class ChangeSetBuilderWorker:
                     "gaps and verify atomic rollback/forward recovery. Do not apply migrations remotely."
                 )
         required_context=list(dict.fromkeys(
-            [*governance,*exact_scope_context,*readonly_migration_context]
+            [*governance,*exact_scope_context,*readonly_migration_context,*declared]
         ))
         optional_context=[path for path in context_paths if path not in required_context]
         if len(required_context)>12:
@@ -587,7 +592,7 @@ class ChangeSetBuilderWorker:
             else:
                 semantic_scopes.append(scope)
 
-        editable_context=[path for path in context_paths if path not in governance]
+        editable_context=[path for path in context_paths if path not in governance and path not in declared]
         for semantic in semantic_scopes:
             if self._is_test_scope(semantic):
                 if any(ch.isspace() for ch in semantic) or self._tokens(semantic) & {"teste","testes"}:
@@ -603,7 +608,8 @@ class ChangeSetBuilderWorker:
                 semantic_tokens=self._tokens(semantic)-{"test","tests","testing","spec","specs","regression"}
                 test_matches=[
                     path for path in all_paths
-                    if ("test" in path.lower() or "spec" in path.lower())
+                    if path not in declared
+                    and ("test" in path.lower() or "spec" in path.lower())
                     and (not semantic_tokens or any(token in path.lower() for token in semantic_tokens))
                     and path.endswith(self._TEXT_EXTENSIONS)
                 ]
@@ -633,10 +639,13 @@ class ChangeSetBuilderWorker:
         if not resolved_scopes:
             raise PermissionError("work unit has no safely resolved write scopes")
 
+        require_disjoint_contracts(declared,resolved_scopes)
         assignment["scope_keys"]=resolved_scopes
         enriched=dict(source)
         enriched["assignment"]=assignment
         enriched.pop("verified_new_file_paths", None)
+        enriched["required_contract_context_paths"]=list(declared)
+        conditional_notes.extend("Required complete exact-SHA read-only contract: "+path+"; use its actual interface and do not edit it." for path in declared)
         new_file_paths=[p for p in resolved_scopes if p in precise_scopes and p not in all_paths]
         if new_file_paths:
             enriched["verified_new_file_paths"]=new_file_paths
@@ -749,8 +758,13 @@ class ChangeSetBuilderWorker:
                 or any(not isinstance(p, str) or p not in paths or p in exact_scopes
                        for p in migration_context)):
             raise PermissionError("invalid pinned migration read-only context")
+        contracts=source.get("required_contract_context_paths",[])
+        if (not isinstance(contracts,list) or len(contracts)>4
+                or any(not isinstance(p,str) or p not in paths for p in contracts)):
+            raise PermissionError("invalid required read-only contract context")
+        require_disjoint_contracts(contracts,scopes)
         required = (governance | (set(paths) & exact_scopes) | set(readonly)
-                    | set(callsite) | set(migration_context))
+                    | set(callsite) | set(migration_context) | set(contracts))
         ordered = [path for path in paths if path in required] + [
             path for path in paths if path not in required
         ]
@@ -783,7 +797,7 @@ class ChangeSetBuilderWorker:
             clean = redact_repository_text(original)
             if (clean != original and path in exact_scopes
                     and path not in governance and path not in readonly
-                    and path not in callsite and path not in migration_context):
+                    and path not in callsite and path not in migration_context and path not in contracts):
                 projection = verified_editable_projection(
                     repository=str(source.get("repository") or ""), path=path, original=original)
                 if projection is not None:
@@ -795,12 +809,14 @@ class ChangeSetBuilderWorker:
             encoded = clean.encode("utf-8")
             if clean != original:
                 unsafe.add(path)
-                if path in readonly or path in callsite or path in migration_context:
+                if path in readonly or path in callsite or path in migration_context or path in contracts:
                     raise PermissionError("verified read-only context contains redacted secret")
                 if path in exact_scopes:
                     raise PermissionError(
                         "editable repository context contains redacted secret: " + path
                     )
+            if path in contracts and (not clean.strip() or "[CONTEXT_EXCERPT" in clean or "[REDACTED_SECRET]" in clean or "[REDACTED_SUPABASE_SECRET_PREFIX]" in clean):
+                raise PermissionError("required read-only contract source is incomplete: "+path)
             if path in required:
                 if used_bytes + len(encoded) > self._MAX_SNAPSHOT_BYTES:
                     raise ValueError(
@@ -1008,6 +1024,7 @@ class ChangeSetBuilderWorker:
             )
             self.provenance.record(run_id=item.run_id,snapshot=provenance)
             write_scopes=tuple(packet.payload["repository"]["write_scopes"])
+            require_node_for_known_targets(snapshot,write_scopes)
             item=replace(
                 item,impact_context=impact.as_context(),base_commit=binding.base_commit,
                 context_packet=packet.as_dict(),write_scopes=write_scopes,
@@ -1096,6 +1113,11 @@ class ChangeSetBuilderWorker:
                 reason=f"{type(exc).__name__}: {str(exc)}",
                 blocker_type="repository_governance",
             )
+            raise
+        try:
+            verify_node_syntax(artifact.files,snapshot)
+        except (ValueError, RuntimeError) as exc:
+            self.store.block_work_unit(run_id=item.run_id,reason=str(exc),blocker_type="implementation_producer_error")
             raise
         if governance_proof is not None:
             try:
