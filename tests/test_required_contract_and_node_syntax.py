@@ -179,12 +179,12 @@ class ActualSqlRepairAdmissionRegressionTests(unittest.TestCase):
             + "\nUse the current single-artifact contract."
         )
         bodies.update({
-            SQL: "-- candidate\n" + "select 1;\n"*2500,
-            self.SQL_TEST: "-- repeated test\n" + "select 2;\n"*2800,
-            self.SHELL: "#!/usr/bin/env bash\nset -euo pipefail\necho old\n",
-            self.DOC: "# Contract\n" + "Exact request.\n"*500,
-            self.HISTORICAL_ONE: "-- history one\n" + "select 3;\n"*2200,
-            self.HISTORICAL_TWO: "-- history two\n" + "select 4;\n"*1200,
+            SQL: "-- candidate\n" + ("select 1; -- " + "x"*39 + "\n")*503,
+            self.SQL_TEST: "-- repeated test\n" + ("select 2; -- " + "x"*30 + "\n")*651,
+            self.SHELL: "#!/usr/bin/env bash\nset -euo pipefail\necho old\n" + ("# " + "x"*39 + "\n")*29,
+            self.DOC: "# Contract\n" + ("Exact request. " + "x"*104 + "\n")*59,
+            self.HISTORICAL_ONE: "-- history one\n" + ("select 3; -- " + "x"*35 + "\n")*469,
+            self.HISTORICAL_TWO: "-- history two\n" + ("select 4; -- " + "x"*33 + "\n")*273,
         })
         github.list_file_paths.return_value = tuple(dict.fromkeys(
             [*paths,*readonly,*(f"app/sql-test-context-{i}.js" for i in range(20))]
