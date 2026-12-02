@@ -110,7 +110,12 @@ class CandidateMigrationTests(unittest.TestCase):
         src=source(deepcopy(_RECORD["plan"]["tasks"][0]),1)
         src["task"]={**src["task"], "implementation_description":"Scoped wave", "description":"Full request"}
         src["journey_request"]={"text":"Full request","digest":"a"*64}
+        # This objective-only regression still constructs a real context packet.
+        # Its explicitly authorized existing recovery script must be present,
+        # just as in the actual builder; never bypass the new admission guard.
+        shell="scripts/verify_migration_forward_recovery.sh"
         packet=build_context_packet(source=src, impact=None, base_commit=SOURCE,
-                                    branch="factory/branch").payload
+                                    branch="factory/branch",
+                                    repository_snapshot={shell:"#!/bin/bash\nset -euo pipefail\n"}).payload
         self.assertEqual(packet["objective"]["description"],"Scoped wave")
         self.assertEqual(packet["journey_request"]["text"],"Full request")
