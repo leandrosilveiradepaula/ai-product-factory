@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 from .work_unit_context import enforce_write_scopes
+from .required_contract_context import verify_paid_context_contract
 from .pinned_line_edits import compact_line_context, change_schema, materialize_change, RANGE_INSTRUCTIONS
 from .execution_worker import DirectExecutionItem,ImplementationArtifact
 from .model_executor import ModelExecutor,ModelRequest
@@ -64,7 +65,10 @@ class ModelImplementationProducer:
    raise RuntimeError("Change Set implementation requires a durable context packet")
   context=packet if isinstance(packet,dict) else {"project_key":item.project_key,"repository":item.repository,"title":item.title,"description":item.description,"impact":getattr(item,"impact_context",None)}
   bounded=isinstance(packet,dict) and bool(getattr(item,"change_set_id",None))
+  strict_sources=verify_paid_context_contract(packet) if bounded else False
   slots=_exact_file_slots(item,packet) if bounded else ()
+  if strict_sources and not slots:
+   raise PermissionError("required complete contract or exact shell source needs pinned file slots; narrow the work unit")
   if slots:
    snapshot=packet["repository_snapshot"]
    context=compact_line_context(packet,slots)

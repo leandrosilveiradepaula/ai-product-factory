@@ -103,6 +103,15 @@ def build_context_packet(*,source:dict,impact:dict|None,base_commit:str,branch:s
                 for p in new_files)):
             raise PermissionError("verified new-file scope receipt invalid")
         repository["verified_new_file_paths"]=list(dict.fromkeys(new_files))
+    # Independently enforce the declaration at the final packet boundary.
+    # The source resolver and the paid consumer must agree; no optional
+    # excerpt or omitted exact shell script can silently select anchor mode.
+    from .required_contract_context import build_readonly_contract_receipts, require_exact_shell_sources
+    snapshot = repository_snapshot or {}
+    receipts = build_readonly_contract_receipts(source, snapshot, scopes, base_commit)
+    if receipts:
+        repository["required_readonly_contracts"] = receipts
+    require_exact_shell_sources(snapshot, scopes, repository.get("verified_new_file_paths", []))
     projections=source.get("verified_source_projections")
     if projections is not None:
         if not isinstance(projections,list) or len(projections)>12:

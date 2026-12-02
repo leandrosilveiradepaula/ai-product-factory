@@ -518,7 +518,7 @@ class ChangeSetBuilderWorker:
             normalized_scopes.append(scope)
         exact_scope_context=[
             scope for scope in normalized_scopes
-            if scope in all_paths and scope.endswith(self._TEXT_EXTENSIONS)
+            if scope in all_paths and (scope.endswith(self._TEXT_EXTENSIONS) or scope.endswith(".sh"))
         ]
 
         # The scoped migration can be exercised through the existing isolated
