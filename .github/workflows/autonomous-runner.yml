@@ -1238,6 +1238,10 @@ jobs:
               exit 2
               ;;
           esac
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: ${{ steps.readiness.outputs.control_plane == 'true' && env.FACTORY_PRIMARY_MODEL_ENABLED == 'true' }}
+        with:
+          node-version: "22"
       - name: Process assigned Direct specialist task
         if: ${{ steps.readiness.outputs.control_plane == 'true' && env.FACTORY_PRIMARY_MODEL_ENABLED == 'true' }}
         shell: bash
