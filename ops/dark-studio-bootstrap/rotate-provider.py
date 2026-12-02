@@ -24,28 +24,63 @@ def state(unit, prop="ActiveState"):
         ["/usr/bin/systemctl", "show", unit, "-p", prop, "--value"],
         text=True).strip()
 
-def verify_model(key, expected):
+def request(method, path, key=None, body=None):
     conn = http.client.HTTPConnection("10.66.66.1", 80, timeout=12)
     try:
-        conn.request("GET", "/api/models", headers={
-            "Host": "chat.internal", "Authorization": "Bearer " + key,
-            "Accept": "application/json", "Connection": "close"})
+        headers = {"Host": "chat.internal", "Accept": "application/json",
+                   "Connection": "close", "Content-Type": "application/json"}
+        if key is not None:
+            headers["Authorization"] = "Bearer " + key
+        conn.request(method, path, body=body, headers=headers)
         reply = conn.getresponse()
-        print("STUDIO_PROVIDER_MODELS_HTTP=" + str(reply.status))
-        require(reply.status == 200, "provider authentication or model-list permission rejected; no key changed")
         payload = reply.read(524289)
-        require(len(payload) <= 524288, "model metadata exceeds limit")
-        data = json.loads(payload)
-        require(isinstance(data, dict) and isinstance(data.get("data"), list),
-                "unexpected model-list contract")
-        ids = [x.get("id") for x in data["data"] if isinstance(x, dict)]
-        if expected not in ids:
-            print("Available model IDs:", [x for x in ids if isinstance(x, str)
-                and re.fullmatch(r"[A-Za-z0-9._:/ -]{1,120}", x)][:30])
-            raise RuntimeError("configured model not available; no key changed")
-        print("STUDIO_PROVIDER_MODEL=PASS")
+        require(len(payload) <= 524288, "provider response exceeds limit")
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            data = None
+        return reply.status, data
     finally:
         conn.close()
+
+def verify_model(key, expected):
+    # Open WebUI 0.11.4 declares form_data: dict and Depends(get_verified_user).
+    # JSON string cannot satisfy that schema; no model ID or messages are sent.
+    version, info = request("GET", "/api/version")
+    require(version == 200 and isinstance(info, dict) and info.get("version") == "0.11.4",
+            "server version differs from reviewed contract; no key changed")
+    invalid = '"studio-auth-check-not-a-model-request"'
+    baseline, _ = request("POST", "/api/chat/completions", body=invalid)
+    print("STUDIO_CHAT_UNAUTHENTICATED_HTTP=" + str(baseline))
+    require(baseline in (401, 403), "authentication baseline differs; no key changed")
+    status, data = request("POST", "/api/chat/completions", key, invalid)
+    print("STUDIO_CHAT_AUTHENTICATED_HTTP=" + str(status))
+    errors = data.get("detail") if isinstance(data, dict) else None
+    require(status == 422 and isinstance(errors, list) and any(
+        isinstance(e, dict) and isinstance(e.get("loc"), list)
+        and e["loc"] and e["loc"][0] == "body"
+        and e.get("type") in ("dict_type", "type_error.dict", "model_attributes_type")
+        for e in errors), "chat authorization not verified; no key changed")
+    print("STUDIO_CHAT_AUTHORIZATION=PASS; invalid body rejected before inference")
+    # Model metadata is a separate authorization. Try the two documented aliases
+    # without treating their denial as proof the chat credential is invalid.
+    visible = False
+    listed = False
+    for path in ("/api/models", "/api/v1/models"):
+        status, data = request("GET", path, key)
+        print("STUDIO_MODEL_LIST " + path + " HTTP=" + str(status))
+        if status == 200:
+            require(isinstance(data, dict) and isinstance(data.get("data"), list),
+                    "unexpected model metadata")
+            listed = True
+            ids = [x.get("id") for x in data["data"] if isinstance(x, dict)]
+            visible = visible or expected in ids
+            if visible:
+                break
+        else:
+            require(status in (401, 403, 404, 405), "model metadata unavailable; no key changed")
+    require(not listed or visible, "configured model absent from available list; no key changed")
+    print("STUDIO_PROVIDER_MODEL=" + ("PASS" if visible else "NOT_LISTABLE_CHAT_AUTH_VERIFIED"))
 
 def main():
     require(os.geteuid() == 0, "use the real VPS root terminal")
@@ -66,8 +101,9 @@ def main():
             and cfg.get(PREFIX + "PAID_EXECUTION") == "false",
             "unexpected provider identity; refuse rotation")
     key = getpass.getpass("New dedicated Studio API key (hidden): ")
-    require(bool(key) and len(key) <= 4096 and all(33 <= ord(c) < 127 for c in key),
+    require(key.startswith("sk-") and 3 < len(key) <= 4096 and all(33 <= ord(c) < 127 for c in key),
             "invalid key format")
+    print("STUDIO_KEY_FORMAT=sk-prefix; length=" + str(len(key)))
     verify_model(key, cfg[PREFIX + "MODEL"])
     require(state(TIMER) == "active", "timer not active; investigate before rotation")
     stopped = False
