@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from ai_product_factory.metered_provider import MeteredPrimaryProvider
 from ai_product_factory.model_executor import ModelRequest, ModelResult, ModelRole
@@ -183,6 +183,19 @@ class OpenAICostLedgerTests(unittest.TestCase):
         _, update = store.updated[0]
         self.assertIsNone(update["estimated_cost"])
         self.assertEqual(update["metadata"]["status"], "cost_unknown")
+
+    def test_failed_cost_admission_never_reserves_or_contacts_provider(self):
+        store = _Store()
+        provider = MagicMock()
+        with patch("ai_product_factory.primary_cost_config.require_primary_cost_capacity",
+                   side_effect=TimeoutError("verified preprovider ledger timeout")):
+            with self.assertRaisesRegex(TimeoutError,"preprovider ledger timeout"):
+                MeteredPrimaryProvider(provider,store=store).execute(
+                    ModelRequest(task_id="task",objective="repair",context="",run_id="run-1")
+                )
+        self.assertEqual(store.recorded,[])
+        self.assertEqual(store.updated,[])
+        provider.execute.assert_not_called()
 
     def test_paid_request_requires_run_id(self):
         store = _Store()

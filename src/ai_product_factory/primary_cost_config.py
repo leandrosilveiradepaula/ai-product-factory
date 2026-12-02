@@ -88,12 +88,18 @@ def require_primary_cost_capacity(*, policy_reader=None, health_reader=None) -> 
     """
     from .supabase_operational_health import SupabaseOperationalHealthReader
     policy = (policy_reader or SupabasePrimaryCostPolicyReader()).read()
-    health = (health_reader or SupabaseOperationalHealthReader()).read(budget=policy.budget_usd)
-    if health.unknown_cost_events > 0:
+    # Admission must not depend on unrelated incident/Preview/lease scans.
+    # Preserve the explicitly injected test/compatibility reader contract;
+    # the actual runtime uses the same complete, validated usage inventory
+    # as operational health, without querying historical task statuses.
+    ledger = (health_reader.read(budget=policy.budget_usd)
+              if health_reader is not None
+              else SupabaseOperationalHealthReader().read_cost_ledger())
+    if ledger.unknown_cost_events > 0:
         raise PermissionError("paid usage ledger contains unknown-cost events")
     require_cost_ceiling(
         budget=policy.budget_usd,
-        known_spend=health.known_cost,
+        known_spend=ledger.known_cost,
         reserved_cost=policy.reserve_usd,
         strict=True,
     )
