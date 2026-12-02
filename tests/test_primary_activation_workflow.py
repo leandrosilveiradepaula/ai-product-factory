@@ -45,7 +45,8 @@ class PrimaryActivationWorkflowTests(unittest.TestCase):
         self.assertIn("require_private_runtime_capacity()",capacity)
         self.assertIn("else:\n  require_paid_runtime_budget()",capacity)
         policy=(ROOT/"src/ai_product_factory/primary_cost_config.py").read_text()
-        self.assertIn("health.unknown_cost_events > 0",policy)
+        self.assertIn("ledger.unknown_cost_events > 0",policy)
+        self.assertIn("SupabaseOperationalHealthReader().read_cost_ledger()",policy)
         self.assertIn("require_primary_cost_capacity",source)
         self.assertIn('os.getenv("FACTORY_PRIMARY_MODEL_ENABLED")!="true"',source)
 
