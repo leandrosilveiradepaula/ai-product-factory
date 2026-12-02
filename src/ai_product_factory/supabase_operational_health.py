@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 
@@ -57,6 +58,12 @@ def _parse_time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+@dataclass(frozen=True)
+class CostLedgerTotals:
+    known_cost: Decimal
+    unknown_cost_events: int
+
+
 class SupabaseOperationalHealthReader:
     def __init__(self, *, url: str | None = None, secret_key: str | None = None, service_role_key: str | None = None) -> None:
         cfg=resolve_supabase_server_config(url=url,secret_key=secret_key,service_role_key=service_role_key)
@@ -70,7 +77,9 @@ class SupabaseOperationalHealthReader:
                 raw=response.read().decode()
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"control-plane read failed: {path} ({exc.code})") from exc
-        return [] if not raw else json.loads(raw)
+        if not raw:
+            raise RuntimeError("control-plane read returned no JSON body")
+        return json.loads(raw)
 
     def _all_usage(self) -> list[dict]:
         """Read the cost inventory completely or reject a partial budget total.
@@ -103,6 +112,32 @@ class SupabaseOperationalHealthReader:
             if len(batch) < USAGE_PAGE_SIZE:
                 return usage
         raise RuntimeError("cost usage inventory exceeded verified pagination boundary")
+
+    def read_cost_ledger(self) -> CostLedgerTotals:
+        """Read the complete usage ledger independently of operational incidents.
+
+        The paid admission boundary needs all historical usage, including
+        reservations, over-reserve calls and unknown paid cost. It does not
+        need failed-task, Preview or run-health inventory. Failure to read
+        or validate the ledger still blocks admission.
+        """
+        usage=self._all_usage()
+        known=Decimal("0")
+        unknown=0
+        for row in usage:
+            value=row.get("estimated_cost")
+            if value is None:
+                if requires_cost_estimate(row.get("tool_family")):
+                    unknown+=1
+            else:
+                try:
+                    cost = Decimal(str(value))
+                except (ValueError, ArithmeticError) as exc:
+                    raise RuntimeError("cost usage inventory contains invalid amount") from exc
+                if not cost.is_finite() or cost < 0:
+                    raise RuntimeError("cost usage inventory contains invalid amount")
+                known += cost
+        return CostLedgerTotals(known_cost=known,unknown_cost_events=unknown)
 
     def _all_runs(self) -> list[dict]:
         """Enumerate the run ledger fully or refuse a partial health report.
@@ -232,7 +267,7 @@ class SupabaseOperationalHealthReader:
                 raise RuntimeError("delivery preview run has no valid creation time")
             if now-created >= timedelta(hours=24):
                 stale_preview+=1
-        usage=self._all_usage()
+        ledger=self.read_cost_ledger()
         expired=0
         dead=0
         failed=0
@@ -245,19 +280,4 @@ class SupabaseOperationalHealthReader:
                 failed+=1
                 if "maximum attempts" in str(row.get("last_error") or "").lower():
                     dead+=1
-        known=Decimal("0")
-        unknown=0
-        for row in usage:
-            value=row.get("estimated_cost")
-            if value is None:
-                if requires_cost_estimate(row.get("tool_family")):
-                    unknown+=1
-            else:
-                try:
-                    cost = Decimal(str(value))
-                except (ValueError, ArithmeticError) as exc:
-                    raise RuntimeError("cost usage inventory contains invalid amount") from exc
-                if not cost.is_finite() or cost < 0:
-                    raise RuntimeError("cost usage inventory contains invalid amount")
-                known += cost
-        return OperationalHealth(expired_leases=expired,dead_letter_runs=dead,failed_runs=failed,unknown_cost_events=unknown,known_cost=known,budget=budget,stale_preview_runs=stale_preview,stale_ci_dispatches=stale_ci_dispatches)
+        return OperationalHealth(expired_leases=expired,dead_letter_runs=dead,failed_runs=failed,unknown_cost_events=ledger.unknown_cost_events,known_cost=ledger.known_cost,budget=budget,stale_preview_runs=stale_preview,stale_ci_dispatches=stale_ci_dispatches)
