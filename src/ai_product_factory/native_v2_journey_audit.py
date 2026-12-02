@@ -212,9 +212,19 @@ def _check_lineage(*, reader, project: dict, journey: dict, bound: dict) -> tupl
         reader, "factory_project_execution_controls", "project_id,state,generation",
         "project_id=eq." + pid, "v2_control_unavailable",
     )
+    # This is an evidence-only audit, not an execution admission. A pause
+    # does not erase a previously closed nonproduction journey at the same
+    # generation. A live Preview-only journey still requires running control.
+    # For closed journeys the exact reconciler receipt below is mandatory.
+    # Stopped, unknown and changed generations remain fail-closed.
     require(
-        control.get("state") == "running"
-        and control.get("generation") == journey["execution_generation"],
+        control.get("project_id") == pid
+        and type(control.get("generation")) is int
+        and control.get("generation") == journey["execution_generation"]
+        and (
+            control.get("state") == "running"
+            or (state == "closed" and control.get("state") == "paused")
+        ),
         "v2_control_epoch_revoked",
     )
     cs = one(

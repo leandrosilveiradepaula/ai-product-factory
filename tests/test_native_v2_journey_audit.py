@@ -300,8 +300,42 @@ class NativeV2AuditTests(unittest.TestCase):
         self.assertEqual(proof["status"], "integrated_nonproduction")
         self.assertIs(proof["production_released"], False)
 
+        # A later operator pause preserves the historical proof, not the
+        # authority to execute. Retain every original lineage/delivery check.
+        data["factory_project_execution_controls"][0]["state"] = "paused"
+        paused_proof = run(data)
+        self.assertEqual(paused_proof, proof)
+        self.assertIs(paused_proof["product_ready"], False)
+        self.assertEqual(paused_proof["writes"], 0)
+        self.assertEqual(paused_proof["paid_calls"], 0)
+
+        import copy
+        for mutation in (
+            lambda d: d["factory_project_execution_controls"][0].update(generation=20),
+            lambda d: d["factory_project_execution_controls"][0].update(project_id=ROOT),
+            lambda d: d["factory_project_execution_controls"][0].update(state="stopped"),
+            lambda d: d["factory_project_execution_controls"][0].update(state="unknown"),
+            lambda d: d["factory_audit_events"].pop(),
+            lambda d: d["factory_audit_events"][-1]["payload"].update(automatic_merge=True),
+            lambda d: d["factory_audit_events"][-1]["payload"].update(preview_merge_sha=START),
+            lambda d: d["factory_audit_events"][-1]["payload"].update(production_released=True),
+            lambda d: d["factory_change_sets"][0].update(status="ci_pending"),
+            lambda d: d["factory_runs"][1].update(status="awaiting_release"),
+            lambda d: d["factory_evaluations"][0].update(status="failed"),
+        ):
+            changed = copy.deepcopy(data)
+            mutation(changed)
+            with self.subTest(mutation=repr(mutation)), self.assertRaises(EvidenceBlocked):
+                run(changed)
+
         data["factory_audit_events"][-1]["payload"]["production_released"] = True
         with self.assertRaises(EvidenceBlocked):
+            run(data)
+
+    def test_paused_unclosed_preview_cannot_be_certified(self):
+        data = fixture()
+        data["factory_project_execution_controls"][0]["state"] = "paused"
+        with self.assertRaisesRegex(EvidenceBlocked, "v2_control_epoch_revoked"):
             run(data)
 
     def test_native_v2_never_requests_nonexistent_run_project_id(self):
