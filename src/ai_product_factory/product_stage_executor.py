@@ -15,6 +15,7 @@ from .compact_journey_planning import (
     released_source_history, StaleReleasedPlanReplay,
 )
 from .reviewed_greenfield_plan import reviewed_plan_output
+from .product_experience import DESIGN_INSTRUCTION, compile_experience_contract
 from .runtime_worker import WorkItem
 from .agent_scheduler import AgentProfile
 from .execution_team_planner import build_execution_team_plan, _canonical_routing_task, _choose_agent, _execution_lane
@@ -457,6 +458,7 @@ class ProductStageExecutor:
             team = build_execution_team_plan(assisted, self.team_profiles)
             if team.get("status") != "ready":
                 raise PermissionError("reviewed_plan_builder_team_not_ready")
+            compile_experience_contract(assisted)
             assisted["_team_plan"] = team
             self.outputs[(item.run_id,stage)] = assisted
             return assisted
@@ -474,6 +476,8 @@ class ProductStageExecutor:
             intake_context = compact_context(intake_context)
         elif _compact_retry:
             raise PermissionError("compact retry is not authorized for this stage")
+        if stage in {"discovery", "specification", "gap_analysis", "planning"}:
+            objective += DESIGN_INSTRUCTION
         registry=None
         if stage=="planning" and self.team_profiles is not None:
             registry=[
@@ -567,6 +571,8 @@ class ProductStageExecutor:
         if stage=="planning" and self.team_profiles is not None:
             _validate_pre_pr_planning_tasks(output,self.team_profiles)
             output["_team_plan"]=build_execution_team_plan(output,self.team_profiles)
+        if stage == "planning":
+            compile_experience_contract(output)
         output["_evidence"]={"provider_ref":result.provider_ref,"role":result.role.value,"usage":result.usage or {}}
         self.outputs[(item.run_id,stage)]=output
         return output
