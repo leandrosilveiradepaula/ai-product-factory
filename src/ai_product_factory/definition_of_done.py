@@ -93,6 +93,7 @@ def compile_definition_of_done(*,engineering_plan:dict,manifest:dict|None=None,r
     experience = engineering_plan.get(KEY)
     if isinstance(experience, dict) and experience.get("required") is True:
         add("experience_browser","post_ci","UI delivery requires independent responsive browser measurements","experience_browser")
+        add("experience_visual_review","post_ci","UI delivery requires independent semantic review of rendered screens and design references","experience_visual_review")
     add("human_release","release","production merge is always a human gate","human_release",True)
     return DefinitionOfDone(tuple(checks.values()))
 
