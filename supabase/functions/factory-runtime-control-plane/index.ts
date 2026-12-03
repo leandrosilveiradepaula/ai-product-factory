@@ -316,7 +316,8 @@ Deno.serve(async(req:Request)=>{
        suffix==="/rest/v1/rpc/factory_visual_review_fence_v1")
       return json(403,{error:"visual_reference_private_authority"});
     if(/^\/rest\/v1\/rpc\/factory_(enqueue|claim|start|checkpoint|block|complete|recover)_visual_review_v1$/.test(suffix)
-       && (workflowRef!==TRUSTED_BACKUP_WORKFLOW_REF || String(identity.environment||"")!=="openai-api"
+       && (workflowRef!==TRUSTED_BACKUP_WORKFLOW_REF
+           || (suffix!=="/rest/v1/rpc/factory_recover_visual_review_v1" && String(identity.environment||"")!=="openai-api")
            || req.method!=="POST" || requestUrl.search))
       return json(403,{error:"visual_review_workflow_required"});
     // Only the signed OWNER issue event in the trusted runner may enqueue

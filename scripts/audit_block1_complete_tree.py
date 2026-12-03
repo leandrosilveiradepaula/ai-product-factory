@@ -27,7 +27,7 @@ CI_SCANNER = Path("/tmp/gitleaks-8.24.3/gitleaks")
 # UUIDs, explicitly invalid test token), pinned to immutable Git blob OIDs.
 # A new finding, changed file blob, line or rule must fail closed.
 REVIEWED_FIXTURE_FINDINGS = frozenset({
-    ("supabase/functions/factory-runtime-control-plane/index.ts", 142, ("private", "key"), ("f7f87", "4763d", "5c445", "c2af2", "f0a76", "0b794", "71eb4", "f7b66")),
+    ("supabase/functions/factory-runtime-control-plane/index.ts", 143, ("private", "key"), ("1611e", "72dd7", "b0f78", "0902d", "b60d2", "0359d", "f1262", "1dcdd")),
     ("tests/test_reconciled_candidate_delivery.py", 63, ("generic", "api", "key"), ("f4563", "9a2aa", "bcaf5", "451ef", "dc7e6", "6327a", "30190", "b5aa2")),
     ("tests/test_reconciled_candidate_delivery.py", 82, ("generic", "api", "key"), ("f4563", "9a2aa", "bcaf5", "451ef", "dc7e6", "6327a", "30190", "b5aa2")),
     ("tests/test_repair_runtime.py", 12, ("generic", "api", "key"), ("c8cbe", "b7fd7", "0f0d1", "33b25", "9d40c", "b519a", "6db9c", "88ebd")),

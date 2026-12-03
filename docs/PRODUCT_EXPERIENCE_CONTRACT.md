@@ -17,7 +17,7 @@ Intake autorizado → Discovery/Specification → contrato de experiência → p
 ## Implementação candidata e operação
 
 - O planejamento congela `visual_review_blueprint_v1` no plano de equipe, com cobertura de cada tarefa UI e inventário de rotas/estados. O pedido V2 fornece o briefing original e as referências congeladas, não uma autorização inventada pelo modelo.
-- A proposta `supabase/proposals/experience_visual_reference_inventory.sql` congela os hashes da solicitação. A proposta `experience_visual_review_queue.sql` cria fila com RLS sem políticas públicas, RPCs invoker, identidade exata, claim e início único, recibo e handoff de reparo na mesma transação.
+- A migration versionada `supabase/migrations/20261203165520_experience_visual_reference_inventory.sql` congela os hashes da solicitação. A migration `supabase/migrations/20261203165521_experience_visual_review_queue.sql` cria fila com RLS sem políticas públicas, RPCs invoker, identidade exata, claim e início único, recibo e handoff de reparo na mesma transação.
 - O gate Preview admite apenas o run e Change Set correntes, após prova de browser, e apenas com o mesmo deployment. `FACTORY_VISUAL_REVIEW_QUEUE_ENABLED=true` liga a fila; padrão desabilitado e fail-closed. O modo GitHub de Preview reaproveita deployment, sem chamada automática de deploy adicional pelo avaliador.
 - `visual_review_runtime.py` usa somente grants privados de fixture por job, emitidos pelo ambiente confiável, vinculados a projeto, pedido, SHA, geração, deployment, digest da especificação, expiração, dados sintéticos e autorização de egress OpenAI. Sessões QA são separadas por estado, nunca cookies de operador de produção. Sem grant não há claim ou envio de dados. `FACTORY_VISUAL_FIXTURE_DIR` e `FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED=true` são necessários, além de Primary OpenAI ativo e orçamento válido.
 - `capture_visual_review.mjs` captura screenshots em arquivos temporários privados, com domínio exato, marcadores da fixture, duas resoluções, restrição de rede e nenhuma mutação de aplicação. Não publica imagens, sessão ou tokens em logs ou artefatos. Aplicações que dependem de rede externa ou estados que exigem mutação precisam de fixture isolada específica; não reduzir isolamento para obter PASS.
@@ -70,7 +70,7 @@ run/SHA/época, independente de qual RPC de entrega foi chamada.
 
 ## Antes de ativar em produção
 
-1. As duas propostas SQL continuam fora da pasta de migrations. Promover versões, validar contra o schema completo e revisar compatibilidade com o broker/runner de produção; aplicar somente com autorização humana.
+1. Os dois SQLs possuem versões geradas pela CLI Supabase 2.81.3 em runner isolado. Os testes PostgreSQL usam os arquivos versionados. Aplicar somente com autorização humana após revisão do broker e da compatibilidade com o schema de produção.
 2. Configurar o emissor independente implementado e um adaptador de aplicação em ambiente QA isolado por projeto/estado. A biblioteca de emissão, o cliente e o ciclo de captura/revogação estão implementados; nenhuma credencial dedicada, instância de emissor ou integração real com produto foi provisionada. Não reutilizar contas reais nem ampliar acesso. Aprovar explicitamente egress de referências e capturas autorizadas.
 3. Validar o ciclo real com dados sintéticos e referências de uma solicitação autorizada da Factory, incluindo reprovação, repair wave, novo SHA e aprovação independente. Testes com PNGs/transportes sintéticos e PostgreSQL descartável não provam estética real.
 4. Preservar apenas metadados e hashes dos screenshots; captura temporária é apagada ao concluir. Se retenção privada de pixels for requerida, definir acesso e prazo antes de habilitar.
@@ -87,3 +87,7 @@ O broker confere tamanho, hash e lease novamente antes de retornar o objeto.
 A API genérica não acessa a tabela de leases nem a RPC interna de autorização
 do Storage. A publicação do broker alterado permanece gate de acesso explícito
 antes da migration e da ativação.
+
+## Configuração operacional (desligada por padrão)
+
+O workflow existente de Preview recebe os flags `FACTORY_VISUAL_REVIEW_QUEUE_ENABLED` e `FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED`, respeita `FACTORY_PRIMARY_MODEL_ENABLED` e o provedor selecionado. Não define os flags nem cria credenciais. Somente quando as três autorizações estão ativas e o provedor é OpenAI, o step recebe `OPENAI_API_KEY` e o secret de ambiente `FACTORY_VISUAL_FIXTURE_POLICIES_JSON` (lista JSON de políticas v1 aprovadas por projeto/pedido). O secret é materializado em diretório temporário 0700 e arquivos 0600; removido do ambiente antes do runtime e apagado ao final. O scheduler recupera leases expiradas apenas com a fila habilitada, sem chamada de modelo. Nenhuma autorização ou egress é inferida de uma fixture ou do candidato. Não ativar antes da publicação autorizada do broker e aplicação das migrations.

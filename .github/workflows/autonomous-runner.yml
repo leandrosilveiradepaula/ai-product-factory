@@ -290,6 +290,7 @@ jobs:
         shell: bash
         env:
           FACTORY_OPERATIONAL_SETTLEMENT_ENABLED: ${{ vars.FACTORY_OPERATIONAL_SETTLEMENT_ENABLED == 'true' && 'true' || 'false' }}
+          FACTORY_VISUAL_REVIEW_QUEUE_ENABLED: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && 'true' || 'false' }}
         run: python -m ai_product_factory.runtime_cli --mode recovery --max-attempts 3
       - name: Settle quiescent manual project controls
         if: ${{ github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.backup_wake.outputs.wake == 'true') || (github.event_name == 'issue_comment' && steps.owner_wake.outputs.verified == 'true') }}
@@ -1490,7 +1491,25 @@ jobs:
           FACTORY_PREVIEW_EXPECTED_RUN_ID: ${{ steps.preview_probe.outputs.run_id }}
           FACTORY_PREVIEW_EXPECTED_SHA: ${{ steps.preview_probe.outputs.candidate_sha }}
           FACTORY_VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.preview_oidc.outputs.token }}
-        run: python -m ai_product_factory.runtime_cli --mode preview --run-id "$FACTORY_PREVIEW_EXPECTED_RUN_ID" --expected-preview-sha "$FACTORY_PREVIEW_EXPECTED_SHA"
+          FACTORY_VISUAL_REVIEW_QUEUE_ENABLED: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && 'true' || 'false' }}
+          FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED: ${{ vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && 'true' || 'false' }}
+          FACTORY_PRIMARY_MODEL_ENABLED: ${{ vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && 'true' || 'false' }}
+          FACTORY_PRIMARY_MODEL_PROVIDER: ${{ vars.FACTORY_PRIMARY_MODEL_PROVIDER || 'openai' }}
+          FACTORY_PRIMARY_AUTH_MODE: api_key
+          OPENAI_API_KEY: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && (vars.FACTORY_PRIMARY_MODEL_PROVIDER == '' || vars.FACTORY_PRIMARY_MODEL_PROVIDER == 'openai') && secrets.OPENAI_API_KEY || '' }}
+          FACTORY_VISUAL_FIXTURE_POLICIES_JSON: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && (vars.FACTORY_PRIMARY_MODEL_PROVIDER == '' || vars.FACTORY_PRIMARY_MODEL_PROVIDER == 'openai') && secrets.FACTORY_VISUAL_FIXTURE_POLICIES_JSON || '' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          POLICY_DIR=""
+          if [ -n "${FACTORY_VISUAL_FIXTURE_POLICIES_JSON:-}" ]; then
+            POLICY_DIR="$(mktemp -d)"
+            trap 'rm -rf "$POLICY_DIR"' EXIT
+            FACTORY_VISUAL_FIXTURE_POLICY_DIR="$POLICY_DIR" python scripts/materialize_visual_fixture_policies.py
+            export FACTORY_VISUAL_FIXTURE_POLICY_DIR="$POLICY_DIR"
+          fi
+          unset FACTORY_VISUAL_FIXTURE_POLICIES_JSON
+          python -m ai_product_factory.runtime_cli --mode preview --run-id "$FACTORY_PREVIEW_EXPECTED_RUN_ID" --expected-preview-sha "$FACTORY_PREVIEW_EXPECTED_SHA"
 
   alerts:
     # The VPS 15-minute wake is workflow_dispatch, not native schedule.

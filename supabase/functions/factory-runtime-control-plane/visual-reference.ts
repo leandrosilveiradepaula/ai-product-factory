@@ -24,7 +24,8 @@ export async function readVisualReference(req:Request,identity:Record<string,unk
     const target=new URL(origin),url=new URL(req.url);
     if(identity.workflow_ref!=="leandrosilveiradepaula/ai-product-factory/.github/workflows/autonomous-runner.yml@refs/heads/main"
        ||identity.environment!=="openai-api"||req.method!=="POST"||url.search
-       ||url.pathname!=="/functions/v1/factory-runtime-control-plane/visual-reference/read"
+       ||!["/functions/v1/factory-runtime-control-plane/visual-reference/read",
+          "/factory-runtime-control-plane/visual-reference/read"].includes(url.pathname)
        ||target.protocol!=="https:"||!target.hostname.endsWith(".supabase.co")||target.origin!==origin)
       return denied();
     const raw=await bounded(new Response(req.body),2048);

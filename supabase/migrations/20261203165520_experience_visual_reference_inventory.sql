@@ -1,7 +1,6 @@
--- CANDIDATE ONLY: freeze authorized request-bound image inventory in the
--- existing V2 intake transaction. No alteration/backfill of old journeys.
--- Promote to a versioned migration only after isolated PostgreSQL QA and
--- explicit production migration approval. No public grants or new RLS policy.
+-- Freeze authorized request-bound image inventory in the existing V2 intake
+-- transaction. No alteration/backfill of old journeys. Apply in production only
+-- after independent PostgreSQL QA and explicit human approval.
 BEGIN;
 create or replace function public.factory_freeze_visual_reference_inventory_v1()
 returns trigger

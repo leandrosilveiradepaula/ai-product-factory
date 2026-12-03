@@ -480,7 +480,8 @@ begin
  if not found then raise exception 'visual reference attachment missing' using errcode='PT409'; end if;
  prefix:=substring(j.auth_actor_ref from 9)||'/continuations/'||q.project_id::text||'/'||q.request_id::text||'/'||p_attachment_id::text||'-';
  if a.finalized_at is null or a.storage_bucket is distinct from 'factory-project-files'
-    or coalesce(a.storage_path,'') !~ '^[A-Za-z0-9_./-]{1,512}$'
+    or length(a.storage_path) not between 1 and 512
+    or coalesce(a.storage_path,'') !~ '^[A-Za-z0-9_./-]+$'
     or a.storage_path ~ '(^|/)(\.\.?|)(/|$)' or not starts_with(a.storage_path,prefix)
     or a.sha256 is distinct from ref->>'sha256' or a.sha256 !~ '^[a-f0-9]{64}$'
     or a.mime_type is distinct from ref->>'media_type' or a.mime_type not in ('image/png','image/jpeg','image/webp')
