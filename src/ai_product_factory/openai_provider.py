@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -183,6 +184,7 @@ class OpenAIResponsesProvider(ModelProvider):
         policy: OpenAIModelPolicy | None = None,
         transport: Transport | None = None,
         api_url: str = "https://api.openai.com/v1/responses",
+        visual_review_enabled: bool = False,
     ) -> None:
         self.transport = transport or _default_transport
         key = api_key if api_key is not None else os.environ.get("OPENAI_API_KEY", "")
@@ -218,6 +220,7 @@ class OpenAIResponsesProvider(ModelProvider):
             raise ValueError("OPENAI_API_KEY or OpenAI API workload identity configuration is required")
         self.policy = policy or OpenAIModelPolicy()
         self.api_url = api_url
+        self.visual_review_enabled = visual_review_enabled
 
     def execute_for_complexity(
         self,
@@ -238,6 +241,23 @@ class OpenAIResponsesProvider(ModelProvider):
             "max_output_tokens": output_cap,
             "store": False,
         }
+        if request_data.visual_images:
+            from .visual_image_input import MAX_VISUAL_PROMPT_BYTES, MAX_VISUAL_OUTPUT_TOKENS
+            if (self.visual_review_enabled is not True
+                    or self.api_url != "https://api.openai.com/v1/responses"
+                    or model != "gpt-5.6-terra" or request_data.output_schema is None
+                    or len(prompt.encode()) > MAX_VISUAL_PROMPT_BYTES
+                    or output_cap > MAX_VISUAL_OUTPUT_TOKENS):
+                raise PermissionError("visual review provider is not explicitly enabled and priced")
+            # Actual byte-backed input, not a URL supplied by a user or candidate.
+            # High detail has a documented 2,500 patch cap and 1.2 multiplier.
+            payload["input"] = [{"role": "user", "content": [
+                {"type": "input_text", "text": prompt},
+                *[{"type": "input_image", "detail": "high", "image_url":
+                    "data:" + image.media_type + ";base64," + base64.b64encode(image.data).decode("ascii")}
+                  for image in request_data.visual_images],
+            ]}]
+            payload["reasoning"] = {"effort": "medium"}
         if request_data.output_schema is not None:
             payload["text"] = {
                 "format": {
@@ -271,7 +291,9 @@ class OpenAIResponsesProvider(ModelProvider):
                 f"message={message}" if message else None,
                 f"request_id={request_id}" if request_id else None,
             ]
-            safe_message = "OpenAI request failed: " + "; ".join(x for x in details if x)
+            # Image errors can echo input data. Do not include the provider message.
+            safe_message = ("OpenAI visual review request failed: HTTP " + str(status)
+                            if request_data.visual_images else "OpenAI request failed: " + "; ".join(x for x in details if x))
             if (
                 status == 429
                 and error_type == "insufficient_quota"
