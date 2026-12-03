@@ -89,6 +89,10 @@ def compile_definition_of_done(*,engineering_plan:dict,manifest:dict|None=None,r
         add("preview","post_ci","deployable change requires exact-candidate Preview","preview")
         add("browser_evidence","post_ci","Preview requires browser evidence","browser_evidence")
 
+    from .product_experience import KEY
+    experience = engineering_plan.get(KEY)
+    if isinstance(experience, dict) and experience.get("required") is True:
+        add("experience_browser","post_ci","UI delivery requires independent responsive browser measurements","experience_browser")
     add("human_release","release","production merge is always a human gate","human_release",True)
     return DefinitionOfDone(tuple(checks.values()))
 
