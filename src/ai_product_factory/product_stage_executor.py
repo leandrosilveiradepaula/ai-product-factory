@@ -16,6 +16,7 @@ from .compact_journey_planning import (
 )
 from .reviewed_greenfield_plan import reviewed_plan_output
 from .product_experience import DESIGN_INSTRUCTION, compile_experience_contract
+from .visual_review_blueprint import KEY as VISUAL_BLUEPRINT_KEY, compile_visual_blueprint
 from .runtime_worker import WorkItem
 from .agent_scheduler import AgentProfile
 from .execution_team_planner import build_execution_team_plan, _canonical_routing_task, _choose_agent, _execution_lane
@@ -459,6 +460,7 @@ class ProductStageExecutor:
             if team.get("status") != "ready":
                 raise PermissionError("reviewed_plan_builder_team_not_ready")
             team["product_experience"] = compile_experience_contract(assisted)
+            team[VISUAL_BLUEPRINT_KEY] = compile_visual_blueprint(assisted,item.context,team["product_experience"])
             assisted["_team_plan"] = team
             self.outputs[(item.run_id,stage)] = assisted
             return assisted
@@ -478,6 +480,12 @@ class ProductStageExecutor:
             raise PermissionError("compact retry is not authorized for this stage")
         if stage in {"discovery", "specification", "gap_analysis", "planning"}:
             objective += DESIGN_INSTRUCTION
+            if stage == "planning":
+                objective += (" Include experience_surfaces: each item has key, route, state, marker, "
+                    "authenticated (boolean), and task_keys covering the affected UI tasks. "
+                    "Include actual planned routes and distinct states, not guesses about existing screens. "
+                    "Use [] if UI is not affected or the inventory cannot be established. "
+                    "This is a coverage proposal, never fixture authorization.")
         registry=None
         if stage=="planning" and self.team_profiles is not None:
             registry=[
@@ -575,6 +583,7 @@ class ProductStageExecutor:
             experience = compile_experience_contract(output)
             if isinstance(output.get("_team_plan"), dict):
                 output["_team_plan"]["product_experience"] = experience
+                output["_team_plan"][VISUAL_BLUEPRINT_KEY] = compile_visual_blueprint(output,item.context,experience)
         output["_evidence"]={"provider_ref":result.provider_ref,"role":result.role.value,"usage":result.usage or {}}
         self.outputs[(item.run_id,stage)]=output
         return output
