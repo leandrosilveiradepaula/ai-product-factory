@@ -70,6 +70,10 @@ def is_ui_scope(path: str) -> bool:
     return False
 
 def is_ui_task(task: dict) -> bool:
+    scopes = _strings(task.get("scope_keys"))
+    # A documentation-only assessment is not a rendered-product change.
+    if scopes and all(PurePosixPath(p.lower()).parts[:1] == ("docs",) or PurePosixPath(p.lower()).suffix == ".md" for p in scopes):
+        return False
     return (
         str(task.get("preferred_agent_role") or "").lower() in UI_ROLES
         or bool(UI_CAPS.intersection(x.lower() for x in _strings(task.get("required_capabilities"))))
