@@ -199,6 +199,10 @@ def planning_schema() -> dict:
         "dependencies": _strings(), "test_strategy": _strings(),
         "release_strategy": string, "risks": _strings(),
         "decisions_needed": {"type": "array", "items": decision},
+        "experience_surfaces": {"type": "array", "items": _object({
+            "key": string, "route": string, "state": string, "marker": string,
+            "authenticated": {"type": "boolean"}, "task_keys": _strings(),
+        })},
     })
 
 
