@@ -1493,7 +1493,7 @@ jobs:
           FACTORY_VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.preview_oidc.outputs.token }}
           FACTORY_VISUAL_REVIEW_QUEUE_ENABLED: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && 'true' || 'false' }}
           FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED: ${{ vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && 'true' || 'false' }}
-          FACTORY_PRIMARY_MODEL_ENABLED: ${{ vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && 'true' || 'false' }}
+          FACTORY_PRIMARY_MODEL_ENABLED: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && (vars.FACTORY_PRIMARY_MODEL_PROVIDER == '' || vars.FACTORY_PRIMARY_MODEL_PROVIDER == 'openai') && 'true' || 'false' }}
           FACTORY_PRIMARY_MODEL_PROVIDER: ${{ vars.FACTORY_PRIMARY_MODEL_PROVIDER || 'openai' }}
           FACTORY_PRIMARY_AUTH_MODE: api_key
           OPENAI_API_KEY: ${{ vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && (vars.FACTORY_PRIMARY_MODEL_PROVIDER == '' || vars.FACTORY_PRIMARY_MODEL_PROVIDER == 'openai') && secrets.OPENAI_API_KEY || '' }}

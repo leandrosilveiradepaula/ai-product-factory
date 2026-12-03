@@ -21,6 +21,24 @@ class PrimaryActivationWorkflowTests(unittest.TestCase):
         self.assertNotIn('FACTORY_PRIMARY_MODEL_ENABLED: "true"',workflow)
         self.assertNotIn('FACTORY_PRIMARY_MODEL_ENABLED: "false"',workflow)
 
+    def test_visual_preview_has_a_separate_conjunctive_paid_gate(self):
+        workflow = WF.read_text()
+        preview = workflow.split("\n  preview:\n", 1)[1].split("\n  alerts:\n", 1)[0]
+        step = preview.split("      - name: Run at most one verified Preview", 1)[1]
+        gate = (
+            "vars.FACTORY_VISUAL_REVIEW_QUEUE_ENABLED == 'true' && "
+            "vars.FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED == 'true' && "
+            "vars.FACTORY_PRIMARY_MODEL_ENABLED == 'true' && "
+            "(vars.FACTORY_PRIMARY_MODEL_PROVIDER == '' || vars.FACTORY_PRIMARY_MODEL_PROVIDER == 'openai')"
+        )
+        self.assertIn("environment: openai-api", preview)
+        self.assertIn("if: ${{ steps.preview_probe.outputs.work == 'true' }}", step)
+        self.assertIn("FACTORY_PRIMARY_MODEL_ENABLED: ${{ " + gate + " && 'true' || 'false' }}", step)
+        for name in ("OPENAI_API_KEY", "FACTORY_VISUAL_FIXTURE_POLICIES_JSON"):
+            self.assertEqual(preview.count(name + ": "), 1)
+            self.assertIn(name + ": ${{ " + gate + " && secrets." + name + " || '' }}", step)
+        self.assertIn("unset FACTORY_VISUAL_FIXTURE_POLICIES_JSON", step)
+
     def test_job_scopes_and_budget_ceiling_not_weakened(self):
         workflow=WF.read_text()
         product=workflow.split("\n  product-stage:\n",1)[1].split("\n  change-set-integration:\n",1)[0]
