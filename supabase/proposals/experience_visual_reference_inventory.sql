@@ -24,7 +24,7 @@ begin
    -- This ingress accepts text only. Never import old project attachments.
    v_refs:='[]'::jsonb;
  elsif new.request_source='factory-console' then
-   if new.auth_actor_ref !~ '^console:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' then
+   if new.auth_actor_ref is null or new.auth_actor_ref !~ '^console:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' then
      raise exception 'visual inventory requires authenticated Console actor' using errcode='PT403';
    end if;
    v_actor:=substring(new.auth_actor_ref from 9)::uuid;
