@@ -13,7 +13,7 @@ from uuid import UUID
 
 from .experience_visual_review import (
     ReviewBlocked, ReviewIdentity, ReviewSpecification, VisualReviewReceipt,
-    evaluate_visual_review, build_visual_repair_proposal,
+    evaluate_complete_visual_review, build_visual_repair_proposal, MAX_REVIEW_BATCHES,
 )
 from .supabase_delivery_store import SupabaseDeliveryStore
 
@@ -131,7 +131,7 @@ class VisualFixture(Protocol):
 
 
 def execute_visual_job(*,job:VisualJob,worker_id:str,queue:SupabaseVisualReviewQueue,
-                       fixture:VisualFixture,execute:Callable)->dict:
+                       fixture:VisualFixture,execute:Callable,admit_batches:Callable)->dict:
     """Single claim; a paid/ambiguous attempt is never automatically replayed.
 
     Validate the real fixture and all bytes before consuming the call token.
@@ -153,23 +153,35 @@ def execute_visual_job(*,job:VisualJob,worker_id:str,queue:SupabaseVisualReviewQ
         queue.checkpoint(claim)
         fixture.authorize(identity,spec.digest)
     started=False
+    calls=0
+    admitted=0
     try:
         checkpoint()
         captures=fixture.capture(job,spec,checkpoint)
         checkpoint()
         references=fixture.references(job,spec,checkpoint)
         checkpoint()
+        def admit(count):
+            nonlocal admitted
+            if admitted or type(count) is not int or not 1<=count<=MAX_REVIEW_BATCHES:
+                raise ReviewBlocked("visual_batch_admission_invalid")
+            admit_batches(count)
+            admitted=count
         def invoke(request):
-            nonlocal started
-            if started:
-                raise ReviewBlocked("visual_duplicate_provider_invocation")
+            nonlocal started,calls
+            if calls>=admitted:
+                raise ReviewBlocked("visual_provider_invocation_ceiling")
             checkpoint()
-            # This transaction precedes the provider reservation/call.
-            queue.start(claim,spec)
-            started=True
+            if not started:
+                # This transaction precedes the first provider reservation.
+                queue.start(claim,spec)
+                started=True
+            calls+=1
             return execute(request)
-        receipt=evaluate_visual_review(identity=identity,spec=spec,captures=captures,references=references,
-            execute=invoke,authorize=fixture.authorize,checkpoint=checkpoint)
+        receipt=evaluate_complete_visual_review(identity=identity,spec=spec,captures=captures,references=references,
+            execute=invoke,authorize=fixture.authorize,checkpoint=checkpoint,admit_batches=admit)
+        if calls!=admitted:
+            raise ReviewBlocked("visual_batch_coverage_incomplete")
         repair=None
         if not receipt.passed and claim.repair_count<3:
             try:
