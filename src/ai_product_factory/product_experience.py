@@ -149,6 +149,31 @@ def experience_applicability(manifest: dict, changed_files: tuple[str, ...]) -> 
         raise ValueError("UI change escaped product experience planning")
     return ExperienceApplicability(c["required"], "planned_ui" if c["required"] else "non_ui_plan", c["digest"])
 
+def experience_from_team_plan(team_plan: dict, changed_files: tuple[str, ...]) -> ExperienceApplicability:
+    """Read the versioned plan selected by the candidate Change Set.
+
+    The mutable project manifest is deliberately not the authority for a
+    candidate already bound to a durable execution team plan.
+    """
+    if not isinstance(team_plan, dict):
+        raise ValueError("candidate execution team plan is invalid")
+    if KEY not in team_plan:
+        return ExperienceApplicability(False, "legacy_team_plan_no_experience_contract")
+    assignments = team_plan.get("task_assignments")
+    if not isinstance(assignments, list) or not all(isinstance(x, dict) for x in assignments):
+        raise ValueError("candidate experience assignments unavailable")
+    tasks = [{
+        "task_key": row.get("task_key"),
+        "scope_keys": row.get("scope_keys"),
+        "preferred_agent_role": row.get("source_preferred_agent_role"),
+        "required_capabilities": row.get("source_required_capabilities"),
+        "acceptance_criteria": [],
+    } for row in assignments]
+    return experience_applicability({"engineering_plan": {
+        "tasks": tasks, KEY: team_plan[KEY],
+    }}, changed_files)
+
+
 def validate_objective_browser_report(report: object) -> tuple[bool, str]:
     """Verify shape from trusted Factory browser runner, never from builder output.
 
