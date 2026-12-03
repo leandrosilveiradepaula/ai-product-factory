@@ -8,6 +8,7 @@ class BrowserEvidence:
  preview_url:str
  checks:tuple[str,...]=()
  detail:str|None=None
+ experience_report:dict|None=None
 
 class BrowserEvidenceAdapter(Protocol):
  name:str
