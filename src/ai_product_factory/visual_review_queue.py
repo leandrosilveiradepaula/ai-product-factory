@@ -5,7 +5,7 @@ specification authority, model endpoint, image URL, or automatic merge.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 import json
 import re
 from typing import Callable, Protocol
@@ -104,7 +104,7 @@ class SupabaseVisualReviewQueue:
         return raw
 
     def start(self,claim,spec):
-        return self._transition("factory_start_visual_review_v1",claim,{"p_spec_digest":spec.digest},("evaluating",))
+        return self._transition("factory_start_visual_review_v1",claim,{"p_spec_digest":spec.digest,"p_spec":asdict(spec)},("evaluating",))
 
     def checkpoint(self,claim):
         return self._transition("factory_checkpoint_visual_review_v1",claim,{},("claimed","evaluating"))
