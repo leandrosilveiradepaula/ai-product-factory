@@ -458,7 +458,7 @@ class ProductStageExecutor:
             team = build_execution_team_plan(assisted, self.team_profiles)
             if team.get("status") != "ready":
                 raise PermissionError("reviewed_plan_builder_team_not_ready")
-            compile_experience_contract(assisted)
+            team["product_experience"] = compile_experience_contract(assisted)
             assisted["_team_plan"] = team
             self.outputs[(item.run_id,stage)] = assisted
             return assisted
@@ -572,7 +572,9 @@ class ProductStageExecutor:
             _validate_pre_pr_planning_tasks(output,self.team_profiles)
             output["_team_plan"]=build_execution_team_plan(output,self.team_profiles)
         if stage == "planning":
-            compile_experience_contract(output)
+            experience = compile_experience_contract(output)
+            if isinstance(output.get("_team_plan"), dict):
+                output["_team_plan"]["product_experience"] = experience
         output["_evidence"]={"provider_ref":result.provider_ref,"role":result.role.value,"usage":result.usage or {}}
         self.outputs[(item.run_id,stage)]=output
         return output
