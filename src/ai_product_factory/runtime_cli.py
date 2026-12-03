@@ -1101,7 +1101,14 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
    if admission["status"]=="queued" or admission["status"]=="claimed":
     # Exact deployment, durable attempt and separate fixture permission are
     # mandatory. No configured fixture means no credential read/model call.
-    visual_result=run_configured_visual_review(VisualJob.from_response(admission),visual_queue)
+    def verify_visual_candidate():
+     current=github.get_pull_request(item.pr_number)
+     if (getattr(current,"merged",False) or getattr(current,"state","open")!="open"
+         or current.head_sha!=item.candidate_commit or current.head_ref!=item.branch):
+      raise ReviewBlocked("visual_review_candidate_changed")
+     _assert_project_followup(item)
+    visual_result=run_configured_visual_review(VisualJob.from_response(admission),visual_queue,
+      verify_candidate=verify_visual_candidate)
     if visual_result.get("status")=="passed":
      admission=visual_queue.enqueue(identity,verified.deployment.preview_url)
     else:
