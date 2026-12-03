@@ -206,7 +206,7 @@ create function public.factory_complete_visual_review_v1(p_job_id uuid,p_token u
 returns jsonb language plpgsql security invoker set search_path='' as $fn$
 declare q public.factory_visual_review_jobs%rowtype; v jsonb; s public.factory_change_sets%rowtype;
  r public.factory_runs%rowtype; v_plan jsonb; v_paths jsonb; v_path text; v_n integer;
- v_specialist uuid; v_task uuid; v_unit uuid; v_repair uuid; v_status text; v_findings jsonb;
+ v_specialist uuid; v_task uuid; v_unit uuid; v_repair uuid; v_status text; v_findings jsonb; v_agent text;
 begin
  select * into q from public.factory_visual_review_jobs where id=p_job_id for update;
  if not found then raise exception 'visual job missing' using errcode='PT409'; end if;
@@ -290,6 +290,24 @@ begin
             where v_path=scope or starts_with(v_path,rtrim(scope,'/')||'/'))
        then raise exception 'visual repair escaped actual candidate scope' using errcode='PT409'; end if;
      end loop;
+     -- Reuse one existing builder from the bound plan, not a new agent or
+     -- a generic privilege grant. Every repair path must belong to that
+     -- builder's original UI assignments.
+     select a->>'agent_key' into v_agent
+     from jsonb_array_elements(v_plan->'task_assignments') a
+     where a->>'execution_lane'='builder' and a->>'execution_ready'='true'
+       and a->>'agent_role' in ('development','ui')
+       and length(coalesce(a->>'agent_key',''))>0
+       and not exists(select 1 from jsonb_array_elements_text(v_paths) path
+         where not exists(select 1 from jsonb_array_elements(v_plan->'task_assignments') own,
+           lateral jsonb_array_elements_text(own->'scope_keys') scope
+           where own->>'agent_key'=a->>'agent_key'
+             and own->>'execution_lane'='builder' and own->>'execution_ready'='true'
+             and exists(select 1 from jsonb_array_elements(v_plan->'product_experience'->'tasks') ui
+                  where ui->>'task_key'=own->>'task_key')
+             and (path=scope or starts_with(path,rtrim(scope,'/')||'/'))))
+     order by case when a->>'agent_role'='ui' then 0 else 1 end,a->>'agent_key' limit 1;
+     if v_agent is null then raise exception 'visual repair requires one authorized existing builder' using errcode='PT409'; end if;
      -- Optional terminal specialist row solely supplies existing repair FK.
      -- No QA/security PASS is asserted and no new agent permission is granted.
      insert into public.factory_specialist_lane_jobs(run_id,project_id,role,candidate_commit,status,required,findings,evidence,completed_at)
@@ -303,10 +321,10 @@ begin
        'queued','medium','{}'::jsonb,jsonb_build_array(jsonb_build_object('findings',p_repair->'findings','source_role','visual')),
        '[]'::jsonb) returning id into v_task;
      insert into public.factory_change_set_work_units(change_set_id,task_id,plan_task_key,agent_key,wave,status)
-     values(s.id,v_task,'repair-visual-'||(v_n+1),'development',s.current_wave+1,'pending') returning id into v_unit;
+     values(s.id,v_task,'repair-visual-'||(v_n+1),v_agent,s.current_wave+1,'pending') returning id into v_unit;
      insert into public.factory_repair_jobs(project_id,change_set_id,source_run_id,specialist_job_id,source_role,cycle,max_cycles,
        owner_agent_key,candidate_commit,finding,write_scopes,status,task_id,work_unit_id)
-     values(q.project_id,s.id,q.run_id,v_specialist,'visual',v_n+1,3,'development',q.candidate_commit,
+     values(q.project_id,s.id,q.run_id,v_specialist,'visual',v_n+1,3,v_agent,q.candidate_commit,
        jsonb_build_object('findings',p_repair->'findings','visual_review_job_id',q.id),v_paths,'queued',v_task,v_unit)
      returning id into v_repair;
      update public.factory_change_sets set status='building',current_wave=s.current_wave+1,release_run_id=null,
