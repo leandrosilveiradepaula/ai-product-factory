@@ -67,6 +67,12 @@ class SupabaseVisualReviewQueue:
     def __init__(self, *, rpc=None):
         self.rpc=rpc or SupabaseDeliveryStore()._rpc
 
+    def recover_expired(self)->int:
+        result=self.rpc("factory_recover_visual_review_v1",{})
+        if type(result) is not int or result<0:
+            raise ReviewBlocked("visual_recovery_receipt_invalid")
+        return result
+
     def enqueue(self,identity:ReviewIdentity,preview_url:str)->dict:
         raw=self.rpc("factory_enqueue_visual_review_v1",{
             "p_run_id":identity.run_id,"p_sha":identity.candidate_commit,

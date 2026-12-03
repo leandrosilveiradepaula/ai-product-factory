@@ -13,6 +13,7 @@ create table public.factory_visual_review_jobs (
  contract_digest text not null check(contract_digest ~ '^[a-f0-9]{64}$'),
  deployment_ref text not null check(length(deployment_ref) between 1 and 240),
  preview_url text not null check(preview_url ~ '^https://[a-z0-9][a-z0-9-]*\.vercel\.app/?$'),
+ claim_attempt_count integer not null default 0 check(claim_attempt_count between 0 and 3),
  status text not null default 'queued' check(status in ('queued','claimed','evaluating','passed','repair_queued','blocked','exhausted','uncertain')),
  claim_token uuid,
  lease_owner text,
@@ -71,8 +72,11 @@ begin
  then raise exception 'visual candidate epoch revoked' using errcode='PT409'; end if;
  select * into j from public.factory_journeys where id=r.journey_id for share;
  if not found or j.id is distinct from s.journey_id or j.project_id is distinct from s.project_id
-    or j.candidate_commit is distinct from p_sha or j.execution_generation is distinct from v_generation
+    or j.execution_generation is distinct from v_generation
     or j.state not in ('executing','preview_verified')
+    or (j.candidate_commit is not null and j.candidate_commit is distinct from p_sha)
+    or (j.state='preview_verified' and j.candidate_commit is distinct from p_sha)
+    or j.preview_merge_sha is not null or j.production_release_sha is not null
  then raise exception 'visual journey candidate not current' using errcode='PT409'; end if;
  select plan into v_plan from public.factory_execution_team_plans where id=s.team_plan_id and project_id=s.project_id for share;
  if not found or v_plan->'product_experience'->>'required' is distinct from 'true'
@@ -125,14 +129,14 @@ declare q public.factory_visual_review_jobs%rowtype; v jsonb; n integer;
 begin
  if p_worker is null or length(p_worker) not between 1 and 120 then raise exception 'invalid visual worker' using errcode='PT400'; end if;
  select * into q from public.factory_visual_review_jobs where id=p_job_id for update;
- if not found or not (q.status='queued' or (q.status='claimed' and q.lease_expires_at<=now())) then return null; end if;
+ if not found or q.claim_attempt_count>=3 or not (q.status='queued' or (q.status='claimed' and q.lease_expires_at<=now())) then return null; end if;
  v:=public.factory_visual_review_fence_v1(q.run_id,q.candidate_commit,q.contract_digest,q.deployment_ref);
  if v->>'execution_generation' is distinct from q.execution_generation::text
     or v->>'team_plan_id' is distinct from q.team_plan_id::text or v->>'request_id' is distinct from q.request_id::text
  then raise exception 'visual claim identity changed' using errcode='PT409'; end if;
  select count(*) into n from public.factory_repair_jobs where change_set_id=q.change_set_id and source_role='visual';
  if n>3 then raise exception 'visual repair history invalid' using errcode='PT409'; end if;
- update public.factory_visual_review_jobs set status='claimed',claim_token=gen_random_uuid(),
+ update public.factory_visual_review_jobs set status='claimed',claim_attempt_count=claim_attempt_count+1,claim_token=gen_random_uuid(),
    lease_owner=p_worker,lease_expires_at=now()+interval '15 minutes',updated_at=now()
  where id=q.id returning * into q;
  return jsonb_build_object('job_id',q.id,'identity',v,'claim_token',q.claim_token,
@@ -216,12 +220,16 @@ end $fn$;
 
 create function public.factory_recover_visual_review_v1() returns integer
 language plpgsql security invoker set search_path='' as $fn$
-declare n integer;
+declare n integer; b integer;
 begin
  update public.factory_visual_review_jobs set status='uncertain',reason='evaluation_lease_expired',
    claim_token=null,lease_owner=null,lease_expires_at=null,updated_at=now()
  where status='evaluating' and lease_expires_at<=now();
- get diagnostics n=row_count; return n;
+ get diagnostics n=row_count;
+ update public.factory_visual_review_jobs set status='blocked',reason='capture_claim_attempts_exhausted',
+   claim_token=null,lease_owner=null,lease_expires_at=null,updated_at=now()
+ where status='claimed' and claim_attempt_count>=3 and lease_expires_at<=now();
+ get diagnostics b=row_count; return n+b;
 end $fn$;
 
 -- The trusted Python evaluator validates all image coverage, exact model
@@ -366,6 +374,15 @@ begin
      values(q.project_id,s.id,q.run_id,v_specialist,'visual',v_n+1,3,v_agent,q.candidate_commit,
        jsonb_build_object('findings',p_repair->'findings','visual_review_job_id',q.id),v_paths,'queued',v_task,v_unit)
      returning id into v_repair;
+     -- The V2 reconciler may already have recorded browser-only Preview
+     -- evidence. Reopen execution atomically, without deleting any receipt.
+     -- The new candidate cannot inherit the former SHA's verified state.
+     update public.factory_journeys set state='executing',candidate_commit=null,updated_at=now()
+       where id=s.journey_id and project_id=q.project_id and execution_generation=q.execution_generation
+         and state in ('executing','preview_verified')
+         and (candidate_commit is null or candidate_commit=q.candidate_commit)
+         and preview_merge_sha is null and production_release_sha is null;
+     if not found then raise exception 'visual repair journey no longer executable' using errcode='PT409'; end if;
      update public.factory_change_sets set status='building',current_wave=s.current_wave+1,release_run_id=null,
        attempt_count=0,lease_owner=null,lease_expires_at=null,
        metadata=metadata||jsonb_build_object('repair_cycle',v_n+1,'repair_source_role','visual'),updated_at=now() where id=s.id;

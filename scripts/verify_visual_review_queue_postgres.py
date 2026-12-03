@@ -38,7 +38,8 @@ def main():
           alter table public.factory_repair_jobs add constraint factory_repair_jobs_source_role_check
             check(source_role in ('security','qa'));
           create table public.factory_journeys(id uuid primary key,project_id uuid,request_id uuid,
-            request_snapshot jsonb,execution_generation bigint,candidate_commit text,state text);
+            request_snapshot jsonb,execution_generation bigint,candidate_commit text,state text,
+            preview_merge_sha text,production_release_sha text,updated_at timestamptz default now());
           create table public.factory_deployments(id uuid primary key default gen_random_uuid(),
             run_id uuid,environment text,status text,deployment_ref text,metadata jsonb);
         """)
@@ -83,8 +84,8 @@ def main():
                       "task_assignments":[{"task_key":"ui","agent_key":"ui-builder","agent_role":"ui",
                          "execution_lane":"builder","execution_ready":True,"scope_keys":["app/components"]}]}
                 planid=one("insert into public.factory_execution_team_plans(project_id,version,status,plan) values(%s,1,'ready',%s::jsonb) returning id",(pid,json.dumps(plan)))
-                db.execute("insert into public.factory_journeys values(%s,%s,%s,%s::jsonb,1,%s,'executing')",
-                           (jid,pid,request,json.dumps(snapshot),sha))
+                db.execute("insert into public.factory_journeys(id,project_id,request_id,request_snapshot,execution_generation,candidate_commit,state) values(%s,%s,%s,%s::jsonb,1,null,'executing')",
+                           (jid,pid,request,json.dumps(snapshot)))
                 sid=one("""insert into public.factory_change_sets(project_id,root_task_id,status,candidate_commit,
                     metadata,journey_id,team_plan_id,integration_branch)
                     values(%s,%s,'ci_pending',%s,%s::jsonb,%s,%s,'factory/journey-test') returning id""",
@@ -97,7 +98,7 @@ def main():
                 pid,tid,request,jid,planid,sid,spec=existing
                 # Simulate existing integration worker's independently tested
                 # next wave settlement; do not pretend this script ran a build.
-                db.execute("update public.factory_journeys set candidate_commit=%s where id=%s",(sha,jid))
+                db.execute("update public.factory_journeys set state='executing',candidate_commit=null where id=%s",(jid,))
                 db.execute("update public.factory_repair_jobs set status='integrated',candidate_commit=%s where change_set_id=%s and status='queued'",(sha,sid))
                 db.execute("update public.factory_change_sets set candidate_commit=%s,status='ci_pending' where id=%s",(sha,sid))
             rid=one("""insert into public.factory_runs(task_id,candidate_commit,status,metadata,journey_id,branch_name)
@@ -191,6 +192,9 @@ def main():
             assert c["repair_count"]==cycle-1
             start(j,c,f[0][-1])
             receipt=result(j,False)
+            # Existing reconciler may independently record the browser-only
+            # Preview while the visual worker runs. Repair must reopen V2.
+            db.execute("update public.factory_journeys set state='preview_verified',candidate_commit=%s where id=%s",(sha,f[0][3]))
             if cycle<=3:
                 p=proposal(j,receipt,cycle)
                 out_of_scope={**p,"write_scopes":["supabase/migrations/unsafe.sql"]}
@@ -201,6 +205,7 @@ def main():
                 assert complete(j,c,receipt,p)["repair_job_id"]==done["repair_job_id"]
                 assert one("select owner_agent_key from public.factory_repair_jobs where id=%s",(done["repair_job_id"],))=="ui-builder"
                 assert one("select status from public.factory_runs where id=%s",(f[1],))=="repair_pending"
+                assert db.execute("select state,candidate_commit from public.factory_journeys where id=%s",(f[0][3],)).fetchone()==("executing",None)
             else:
                 assert complete(j,c,receipt)["status"]=="exhausted"
                 assert one("select status from public.factory_change_sets where id=%s",(f[0][5],))=="blocked"

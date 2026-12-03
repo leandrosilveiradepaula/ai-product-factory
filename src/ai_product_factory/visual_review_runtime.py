@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 from .experience_visual_review import Capture, ReviewBlocked
 from .visual_image_input import VisualImageInput, MAX_IMAGE_BYTES
-from .visual_reference_store import SupabaseVisualReferenceStore
+from .visual_reference_store import SupabaseVisualReferenceStore, current_journey_candidate
 from .visual_review_blueprint import build_review_specification
 from .visual_review_queue import VisualJob, execute_visual_job
 from .primary_cost_config import require_primary_cost_capacity
@@ -84,13 +84,12 @@ class TrustedPreviewVisualFixture:
         i=job.identity
         plan=self.source._json("/rest/v1/factory_execution_team_plans?select=id,project_id,plan"
             +"&id=eq."+quote(job.team_plan_id,safe="")+"&project_id=eq."+quote(i.project_id,safe="")+"&limit=2")
-        journey=self.source._json("/rest/v1/factory_journeys?select=project_id,request_id,request_source,request_digest,request_snapshot,execution_generation,candidate_commit"
+        journey=self.source._json("/rest/v1/factory_journeys?select=project_id,request_id,request_source,request_digest,request_snapshot,execution_generation,candidate_commit,state,preview_merge_sha,production_release_sha"
             +"&project_id=eq."+quote(i.project_id,safe="")+"&request_id=eq."+quote(i.request_id,safe="")+"&limit=2")
         if (not isinstance(plan,list) or len(plan)!=1 or not isinstance(plan[0],dict)
                 or plan[0].get("id")!=job.team_plan_id or plan[0].get("project_id")!=i.project_id
                 or not isinstance(journey,list) or len(journey)!=1 or not isinstance(journey[0],dict)
-                or journey[0].get("execution_generation")!=i.execution_generation
-                or journey[0].get("candidate_commit")!=i.candidate_commit):
+                or not current_journey_candidate(journey[0],i)):
             raise ReviewBlocked("visual_fixture_bound_plan_unavailable")
         self._spec=build_review_specification(identity=i,team_plan=plan[0]["plan"],journey=journey[0])
         return self._spec

@@ -155,7 +155,11 @@ def run_recovery_once(max_attempts:int=3)->dict:
               "deferred_to_readiness_gated_dispatch":True}
  specialist_lanes=SupabaseSpecialistLaneQueue().recover_expired(max_attempts)
  change_sets=SupabaseChangeSetStore().recover_expired(max_attempts)
- return {"runs":runs,"journeys_v2":journeys,"decisions":decisions,"descendants":descendants,"terminal_security_repairs":terminal_repairs,"agents":agents,"agent_retry":agent_retry,"specialist_lanes":specialist_lanes,"change_sets":change_sets}
+ result={"runs":runs,"journeys_v2":journeys,"decisions":decisions,"descendants":descendants,"terminal_security_repairs":terminal_repairs,"agents":agents,"agent_retry":agent_retry,"specialist_lanes":specialist_lanes,"change_sets":change_sets}
+ if os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")=="true":
+  from .visual_review_queue import SupabaseVisualReviewQueue
+  result["visual_review_expired_settled"]=SupabaseVisualReviewQueue().recover_expired()
+ return result
 
 def run_product_once(worker_id:str)->dict:
  try:
@@ -942,6 +946,9 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   project_cfg=resolve_project_vercel_preview_config(repository=item.repository,manifest=item.manifest)
  except ValueError as exc:
   return {"claimed":False,"status":"blocked","run_id":item.run_id,"error":str(exc)}
+ if experience.required and os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")=="true" and project_cfg.mode!="github":
+  return {"claimed":True,"status":"experience_visual_preview_reuse_required","run_id":item.run_id,
+   "candidate_commit":item.candidate_commit,"release_authorized":False}
  readiness=verified_preview_readiness(project_cfg.mode)
  if not readiness.ready:return {"claimed":False,"status":"blocked","run_id":item.run_id,"missing":list(readiness.missing),"preview_mode":project_cfg.mode}
  wait=_external_backend_preview_wait(item)

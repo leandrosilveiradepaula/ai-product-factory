@@ -37,7 +37,7 @@ class PrivateReferenceTests(unittest.TestCase):
         self.journey = dict(project_id=self.i.project_id, request_id=self.i.request_id,
             request_source="factory-console", auth_actor_ref="console:"+self.actor,
             request_digest=self.digest, execution_generation=self.i.execution_generation,
-            candidate_commit=self.i.candidate_commit, request_snapshot={
+            candidate_commit=self.i.candidate_commit, state="executing", request_snapshot={
                 "text":"authorized request","digest":self.digest,
                 "visual_reference_inventory_v1":{
                     "version":1,"project_id":self.i.project_id,"request_id":self.i.request_id,

@@ -54,6 +54,18 @@ def parse_reference_inventory(journey: dict, identity: ReviewIdentity) -> tuple[
     return tuple(refs)
 
 
+def current_journey_candidate(journey:dict,identity:ReviewIdentity)->bool:
+    # V2 stores candidate_commit on the journey only after browser Preview
+    # reconciliation. Before that, the exact run/Change Set SQL fence is the
+    # authority. Never accept a conflicting or already released candidate.
+    state=journey.get("state")
+    candidate=journey.get("candidate_commit")
+    return (journey.get("execution_generation")==identity.execution_generation
+            and state in ("executing","preview_verified")
+            and (candidate==identity.candidate_commit or (state=="executing" and candidate is None))
+            and journey.get("preview_merge_sha") is None and journey.get("production_release_sha") is None)
+
+
 class SupabaseVisualReferenceStore:
     """Only trusted Factory worker config may instantiate this adapter.
 
@@ -94,13 +106,12 @@ class SupabaseVisualReferenceStore:
         checkpoint()
         project=quote(identity.project_id,safe="")
         request=quote(identity.request_id,safe="")
-        rows=self._json("/rest/v1/factory_journeys?select=project_id,request_id,request_source,auth_actor_ref,request_digest,request_snapshot,execution_generation,candidate_commit"
+        rows=self._json("/rest/v1/factory_journeys?select=project_id,request_id,request_source,auth_actor_ref,request_digest,request_snapshot,execution_generation,candidate_commit,state,preview_merge_sha,production_release_sha"
                         +"&project_id=eq."+project+"&request_id=eq."+request+"&limit=2")
         if not isinstance(rows,list) or len(rows)!=1 or not isinstance(rows[0],dict):
             raise ReviewBlocked("visual_reference_journey_unavailable")
         journey=rows[0]
-        if (journey.get("execution_generation")!=identity.execution_generation
-                or journey.get("candidate_commit")!=identity.candidate_commit
+        if (not current_journey_candidate(journey,identity)
                 or parse_reference_inventory(journey,identity)!=spec.references):
             raise ReviewBlocked("visual_reference_current_inventory_mismatch")
         if not spec.references:
