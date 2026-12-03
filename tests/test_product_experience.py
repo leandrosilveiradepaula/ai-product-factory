@@ -4,7 +4,7 @@ import unittest
 from ai_product_factory.definition_of_done import compile_definition_of_done
 from ai_product_factory.product_experience import (
     CHECKS, CRITERIA, KEY, VIEWPORTS, compile_experience_contract,
-    experience_applicability, is_ui_scope, validate_objective_browser_report,
+    experience_applicability, experience_from_team_plan, is_ui_scope, validate_objective_browser_report,
 )
 
 
@@ -57,6 +57,20 @@ class ProductExperienceTests(unittest.TestCase):
         compile_experience_contract(plan)
         with self.assertRaisesRegex(ValueError,"escaped"):
             experience_applicability({"engineering_plan":plan},("app/components/Workspace.tsx",))
+
+    def test_execution_team_plan_cannot_be_replaced_by_mutable_manifest(self):
+        plan=self.plan()
+        contract=compile_experience_contract(plan)
+        assignments=[{"task_key":t["task_key"],"scope_keys":t["scope_keys"],
+                      "source_preferred_agent_role":t["preferred_agent_role"],
+                      "source_required_capabilities":t["required_capabilities"]}
+                     for t in plan["tasks"]]
+        team={"task_assignments":assignments,KEY:contract}
+        self.assertTrue(experience_from_team_plan(team,("app/components/Workspace.tsx",)).required)
+        assignments[0]["scope_keys"]=["src/worker.py"]
+        with self.assertRaisesRegex(ValueError,"does not match"):
+            experience_from_team_plan(team,("app/components/Workspace.tsx",))
+        self.assertFalse(experience_from_team_plan({"task_assignments":[]},()).required)
 
     def report(self):
         return {"version":1,"source":"factory_trusted_chromium",
