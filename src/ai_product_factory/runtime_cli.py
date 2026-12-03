@@ -1083,6 +1083,12 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
    baseline_ref=item.candidate_commit,result=payload)
   trace.record_delivery_evidence(run_id=item.run_id,evidence_type="experience_browser",status="passed",
    evidence_ref=verified.deployment.deployment_ref,metadata=payload)
+  # This candidate implements only the objective browser evaluator. Never
+  # advance UI work to human release until an independently verified visual
+  # reviewer is integrated. The normal non-UI/legacy path is unchanged.
+  return {"claimed":True,"status":"experience_visual_review_pending","run_id":item.run_id,
+   "pr_number":item.pr_number,"candidate_commit":item.candidate_commit,
+   "reason":"objective_browser_checks_passed_visual_review_pending"}
  if late is not None:
   store.record_audit_event(run_id=item.run_id,event_type="release.policy.late_evidence_reassessment",
    payload=late.audit_payload(),actor_ref="preview-followup")
