@@ -896,6 +896,14 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
  base_evidence=_require_current_preview_base(github,pr)
  changed_files=github.get_pull_request_files(item.pr_number)
  applicability=evaluate_preview_applicability(manifest=item.manifest,changed_files=changed_files)
+ from .product_experience import experience_applicability, validate_objective_browser_report
+ try:
+  experience=experience_applicability(item.manifest,changed_files)
+ except ValueError as exc:
+  return {"claimed":True,"status":"experience_contract_blocked","run_id":item.run_id,"pr_number":item.pr_number,"reason":str(exc)}
+ if experience.required and not applicability.required:
+  return {"claimed":True,"status":"experience_preview_required","run_id":item.run_id,"pr_number":item.pr_number,"reason":"UI work requires a real Preview; non-UI Preview exception cannot waive visual QA"}
+
  try:_assert_project_followup(item)
  except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
  store=SupabaseDeliveryStore()
@@ -979,7 +987,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
      or "\n" in expected_text or "\r" in expected_text):
   raise RuntimeError("preview requires a bounded first-party application marker")
  browser=CommandBrowserEvidenceAdapter(CommandBrowserEvidenceConfig.from_env(),
-  expected_text=expected_text.strip())
+  expected_text=expected_text.strip(),**({"experience_required":True} if experience.required else {}))
  request=DeploymentRequest(item.project_key,ReleaseEnvironment.PREVIEW,item.candidate_commit,EvidenceBundle(item.candidate_commit,item.candidate_commit,"success",metadata={"quality_gate_passed":True,"source":"durable_quality_gate"}))
  try:
   try:_assert_project_followup(item)
@@ -1060,6 +1068,19 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   run_id=item.run_id,evidence_type="browser_evidence",status="passed",evidence_ref=verified.deployment.deployment_ref,
   metadata={"candidate_commit":item.candidate_commit}
  )
+ if experience.required:
+  report=verified.browser_evidence.experience_report
+  ok,reason=validate_objective_browser_report(report)
+  if not ok:
+   store.record_audit_event(run_id=item.run_id,event_type="preview.experience_blocked",actor_ref="preview-followup",
+    payload={"candidate_commit":item.candidate_commit,"contract_digest":experience.contract_digest,"reason":reason})
+   return {"claimed":True,"status":"experience_browser_blocked","run_id":item.run_id,"pr_number":item.pr_number,"reason":reason}
+  payload={"candidate_commit":item.candidate_commit,"contract_digest":experience.contract_digest,
+   "deployment_ref":verified.deployment.deployment_ref,"report":report}
+  store.record_evaluation(run_id=item.run_id,eval_type="experience_browser",status="success",
+   baseline_ref=item.candidate_commit,result=payload)
+  trace.record_delivery_evidence(run_id=item.run_id,evidence_type="experience_browser",status="passed",
+   evidence_ref=verified.deployment.deployment_ref,metadata=payload)
  if late is not None:
   store.record_audit_event(run_id=item.run_id,event_type="release.policy.late_evidence_reassessment",
    payload=late.audit_payload(),actor_ref="preview-followup")
