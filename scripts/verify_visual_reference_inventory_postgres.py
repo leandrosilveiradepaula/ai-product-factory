@@ -39,7 +39,7 @@ def main():
             attach(11,project,request,operator,"text/plain")
             attach(12,uid(20),request,operator)
             attach(13,project,uid(21),operator)
-            cur.execute(Path("supabase/migrations/20261203165520_experience_visual_reference_inventory.sql").read_text())
+            cur.execute(Path("supabase/migrations/20261203203441_experience_visual_reference_inventory.sql").read_text())
             text="Improve the project workflow"
             digest=hashlib.sha256(text.encode()).hexdigest()
             snapshot=json.dumps({"text":text,"digest":digest})

@@ -467,8 +467,8 @@ class FactoryAcceptanceTests(unittest.TestCase):
             "20261118162404_operator_blocked_work_recovery.sql",
             "20261118170616_blocked_recovery_trigger_function_acl.sql",
             "20261130191500_project_interrupted_work_restart_v3.sql",
-            "20261203165520_experience_visual_reference_inventory.sql",
-            "20261203165521_experience_visual_review_queue.sql",
+            "20261203203441_experience_visual_reference_inventory.sql",
+            "20261203203502_experience_visual_review_queue.sql",
         }
         self.assertEqual(migration_names, expected_history)
 

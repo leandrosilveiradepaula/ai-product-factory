@@ -50,7 +50,7 @@ def main():
         db.execute("create or replace function public.factory_record_delivery_evidence("+
             trace.split("create or replace function public.factory_record_delivery_evidence(",1)[1].split(
             "revoke all on function public.factory_record_delivery_evidence(",1)[0])
-        db.execute((ROOT/"supabase/migrations/20261203165521_experience_visual_review_queue.sql").read_text())
+        db.execute((ROOT/"supabase/migrations/20261203203502_experience_visual_review_queue.sql").read_text())
         def one(sql,args=()):
             return db.execute(sql,args).fetchone()[0]
         def rpc(name,*args):
