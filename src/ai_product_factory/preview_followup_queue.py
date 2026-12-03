@@ -38,6 +38,7 @@ class PreviewFollowupItem:
     project_name: str | None = None
     recovered_preview_ref: RecoveredPreviewRef | None = None
     late_reassessment: LateReleaseEvidence | None = None
+    experience_team_plan: dict | None = None
 
 
 class SupabasePreviewFollowupQueue:
@@ -166,6 +167,23 @@ class SupabasePreviewFollowupQueue:
                     journey_id=str(journey_id),binding=journey_binding,
                     metadata=run.get("metadata") or {},pr_number=pr_number,
                     candidate_commit=candidate)
+        # New experience contracts are read from the actual bound Change Set,
+        # never from a project-global planning snapshot.
+        change_set_id=str((run.get("metadata") or {}).get("change_set_id") or "") or None
+        experience_team_plan=None
+        if change_set_id:
+            sets=self._get("factory_change_sets?select=id,project_id,team_plan_id,release_run_id,candidate_commit"
+                "&id=eq."+quote(change_set_id,safe="")+"&limit=1")
+            if (len(sets)!=1 or sets[0].get("project_id")!=project_id
+                or sets[0].get("release_run_id")!=run_id
+                or sets[0].get("candidate_commit")!=candidate
+                or not sets[0].get("team_plan_id")):
+                raise RuntimeError("Preview candidate Change Set plan binding unavailable")
+            plans=self._get("factory_execution_team_plans?select=id,project_id,plan"
+                "&id=eq."+quote(str(sets[0]["team_plan_id"]),safe="")+"&limit=1")
+            if len(plans)!=1 or plans[0].get("project_id")!=project_id or not isinstance(plans[0].get("plan"),dict):
+                raise RuntimeError("Preview candidate execution team plan unavailable")
+            experience_team_plan=plans[0]["plan"]
         return PreviewFollowupItem(
             run_id=run_id,project_id=project_id,project_key=str(project["project_key"]),repository=str(project["repository"]),
             manifest=project.get("manifest") or {},issue_number=issue_number,branch=branch,pr_number=pr_number,candidate_commit=candidate,
@@ -173,7 +191,8 @@ class SupabasePreviewFollowupQueue:
             risk=tasks[0].get("risk") or {},
             execution_generation=execution_generation,
             require_execution_generation=require_execution_generation,
-            change_set_id=str((run.get("metadata") or {}).get("change_set_id") or "") or None,
+            change_set_id=change_set_id,
+            experience_team_plan=experience_team_plan,
             journey_binding=journey_binding,request_id=request_id,
             recovered_preview_ref=recovered_preview_ref,
             late_reassessment=late_reassessment,
