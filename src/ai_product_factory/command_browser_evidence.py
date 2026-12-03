@@ -66,7 +66,7 @@ class CommandBrowserEvidenceAdapter:
     name="command-browser-evidence"
 
     def __init__(self,config:CommandBrowserEvidenceConfig,*,runner:Runner|None=None,
-                 expected_text:str|None=None)->None:
+                 expected_text:str|None=None, experience_required:bool=False)->None:
         config.validate()
         self.config=config
         if expected_text is not None and (
@@ -75,6 +75,8 @@ class CommandBrowserEvidenceAdapter:
         ):
             raise ValueError("invalid first-party Preview application marker")
         self.expected_text=expected_text.strip() if expected_text is not None else None
+        if type(experience_required) is not bool:raise ValueError("invalid experience requirement")
+        self.experience_required=experience_required
         self.runner=runner or _default_runner
 
     def verify(self,preview_url:str)->BrowserEvidence:
@@ -83,6 +85,8 @@ class CommandBrowserEvidenceAdapter:
         env=_browser_env(preview_url)
         if self.expected_text is not None:
             env["FACTORY_PREVIEW_EXPECTED_TEXT"]=self.expected_text
+        if self.experience_required:
+            env["FACTORY_EXPERIENCE_REQUIRED"]="true"
         try:
             code,stdout,stderr=self.runner(self.config.argv,env,self.config.timeout_seconds)
         except subprocess.TimeoutExpired:
@@ -102,4 +106,5 @@ class CommandBrowserEvidenceAdapter:
         checks_raw=payload.get("checks") or []
         checks=tuple(str(x) for x in checks_raw) if isinstance(checks_raw,list) else ()
         detail=payload.get("detail")
-        return BrowserEvidence(status,preview_url,checks,None if detail is None else str(detail)[:2000])
+        report=payload.get("experience_report") if self.experience_required else None
+        return BrowserEvidence(status,preview_url,checks,None if detail is None else str(detail)[:2000],report if isinstance(report,dict) else None)
