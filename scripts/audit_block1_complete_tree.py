@@ -28,8 +28,8 @@ CI_SCANNER = Path("/tmp/gitleaks-8.24.3/gitleaks")
 # A new finding, changed file blob, line or rule must fail closed.
 REVIEWED_FIXTURE_FINDINGS = frozenset({
     ("supabase/functions/factory-runtime-control-plane/index.ts", 142, ("private", "key"), ("f7f87", "4763d", "5c445", "c2af2", "f0a76", "0b794", "71eb4", "f7b66")),
-    ("tests/test_reconciled_candidate_delivery.py", 63, ("generic", "api", "key"), ("aa846", "a7db5", "69425", "2f362", "9ebf9", "665c3", "54080", "81bab")),
-    ("tests/test_reconciled_candidate_delivery.py", 82, ("generic", "api", "key"), ("aa846", "a7db5", "69425", "2f362", "9ebf9", "665c3", "54080", "81bab")),
+    ("tests/test_reconciled_candidate_delivery.py", 63, ("generic", "api", "key"), ("f4563", "9a2aa", "bcaf5", "451ef", "dc7e6", "6327a", "30190", "b5aa2")),
+    ("tests/test_reconciled_candidate_delivery.py", 82, ("generic", "api", "key"), ("f4563", "9a2aa", "bcaf5", "451ef", "dc7e6", "6327a", "30190", "b5aa2")),
     ("tests/test_repair_runtime.py", 12, ("generic", "api", "key"), ("c8cbe", "b7fd7", "0f0d1", "33b25", "9d40c", "b519a", "6db9c", "88ebd")),
     ("tests/test_repository_snapshot_safety.py", 97, ("generic", "api", "key"), ("67e6d", "32e44", "4ae2f", "88d4b", "dfb92", "7091b", "931df", "451b4")),
     ("tests/test_specialist_traceability_atomicity.py", 24, ("generic", "api", "key"), ("2cb7c", "d0d23", "3de24", "71113", "77acf", "04000", "7de72", "3978c")),
