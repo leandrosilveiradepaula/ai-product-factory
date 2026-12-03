@@ -237,6 +237,16 @@ def build_context_packet(*,source:dict,impact:dict|None,base_commit:str,branch:s
             "scope_note": "The work unit objective and explicit write scopes govern this wave; "
                           "the immutable product request is context, not wider write authority.",
         }
+    from .product_experience import DESIGN_INSTRUCTION, CRITERIA, is_ui_task
+    if is_ui_task({**task, "scope_keys": scopes,
+                   "preferred_agent_role": assignment.get("preferred_agent_role"),
+                   "required_capabilities": assignment.get("required_capabilities")}):
+        packet["product_experience"] = {
+            "instructions": DESIGN_INSTRUCTION.strip(),
+            "acceptance": list(CRITERIA),
+            "authority": "Only existing work-unit write scopes; no new features or permissions.",
+            "review": "Builder cannot approve its own visual evidence.",
+        }
     clean=_sanitize(packet)
     canonical=json.dumps(clean,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
     return ContextPacket(version=1,payload=clean,sha256=hashlib.sha256(canonical).hexdigest())
