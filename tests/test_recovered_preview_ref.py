@@ -103,6 +103,8 @@ class RecoveredPreviewReceiptTests(unittest.TestCase):
                 ]
                 if expected:
                     rows += [[s],[p]]
+                rows += [[dict(id=meta["change_set_id"],project_id=project,team_plan_id="team-plan",release_run_id=run,candidate_commit=candidate)],
+                         [dict(id="team-plan",project_id=project,plan={"task_assignments":[]})]]
                 with patch.object(SupabasePreviewFollowupQueue,"_get",side_effect=rows) as read:
                     selected=SupabasePreviewFollowupQueue(url="https://x.supabase.co",secret_key="sb_secret_x").next_pending(required_run_id=run)
                 self.assertEqual(selected.run_id,run)
