@@ -896,9 +896,11 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
  base_evidence=_require_current_preview_base(github,pr)
  changed_files=github.get_pull_request_files(item.pr_number)
  applicability=evaluate_preview_applicability(manifest=item.manifest,changed_files=changed_files)
- from .product_experience import experience_applicability, validate_objective_browser_report
+ from .product_experience import experience_applicability, experience_from_team_plan, validate_objective_browser_report
  try:
-  experience=experience_applicability(item.manifest,changed_files)
+  team_plan=getattr(item,"experience_team_plan",None)
+  experience=(experience_from_team_plan(team_plan,changed_files) if team_plan is not None
+   else experience_applicability(item.manifest,changed_files))
  except ValueError as exc:
   return {"claimed":True,"status":"experience_contract_blocked","run_id":item.run_id,"pr_number":item.pr_number,"reason":str(exc)}
  if experience.required and not applicability.required:
