@@ -397,7 +397,7 @@ class ProductStageExecutorTests(unittest.TestCase):
         def execute(request):
             p.requests.append(request)
             return ModelResult(ModelRole.PRIMARY,json.dumps({
-                "tasks":[{"task_key":"ui","title":"Build UI","required_capabilities":["ui"],"scope_keys":["apps/console"],"depends_on":[]}]
+                "tasks":[{"task_key":"ui","title":"Build UI","required_capabilities":["ui"],"scope_keys":["apps/console"],"depends_on":[],"acceptance_criteria":["Render the existing workflow"]}]
             }),provider_ref="ref-plan",usage={"input_tokens":10})
         p.execute=execute
         ui=AgentProfile("ui","ui",("ui","ux"),("github_write","model_primary"),{"preferred":"primary"},2,0.75,True)
