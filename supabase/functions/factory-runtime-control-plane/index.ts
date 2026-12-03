@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "npm:jose@6.1.0";
+import { readVisualReference } from "./visual-reference.ts";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE = "factory-runtime-control-plane";
@@ -305,8 +306,19 @@ Deno.serve(async(req:Request)=>{
     if(!GENERIC_PROXY_WORKFLOW_REFS.has(workflowRef)) {
       return json(403,{error:"github_oidc_proxy_workflow_not_allowed"});
     }
+    if(requestUrl.pathname.endsWith("/visual-reference/read")) {
+      return await readVisualReference(req,identity,supabaseUrl,supabaseHeaders(key,"application/json"));
+    }
     if(!["GET","POST","PATCH"].includes(req.method)) return json(405,{error:"method_not_allowed"});
     const suffix=allowedSuffix(requestUrl);
+    if(suffix.startsWith("/rest/v1/factory_visual_review_jobs") ||
+       suffix==="/rest/v1/rpc/factory_authorize_visual_reference_read_v1" ||
+       suffix==="/rest/v1/rpc/factory_visual_review_fence_v1")
+      return json(403,{error:"visual_reference_private_authority"});
+    if(/^\/rest\/v1\/rpc\/factory_(enqueue|claim|start|checkpoint|block|complete|recover)_visual_review_v1$/.test(suffix)
+       && (workflowRef!==TRUSTED_BACKUP_WORKFLOW_REF || String(identity.environment||"")!=="openai-api"
+           || req.method!=="POST" || requestUrl.search))
+      return json(403,{error:"visual_review_workflow_required"});
     // Only the signed OWNER issue event in the trusted runner may enqueue
     // a new cycle. Generic cron/workflow_dispatch identities are denied.
     // Production rollout order: broker deployment before migration.

@@ -457,3 +457,30 @@ jobs:
           FACTORY_VISUAL_QUEUE_TEST_ISOLATED: "true"
           FACTORY_VISUAL_QUEUE_TEST_DSN: "postgresql://factory_ci:factory_ci@127.0.0.1:5432/factory_visual_queue_test"
         run: python scripts/verify_visual_review_queue_postgres.py
+
+  visual-migration-scaffold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Generate migration filenames with pinned Supabase CLI, local only
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --max-time 90 https://github.com/supabase/cli/releases/download/v2.81.3/supabase_linux_amd64.tar.gz -o "$WORK/cli.tar.gz"
+          echo "2938de97c4ee1d15de4affe9bfdac3dd665bc57d264f69101482133798f40e0a  $WORK/cli.tar.gz" | sha256sum --check
+          tar -xzf "$WORK/cli.tar.gz" -C "$WORK" supabase
+          "$WORK/supabase" --version
+          "$WORK/supabase" migration new --help >/dev/null
+          mkdir -p "$WORK/project/supabase/migrations"
+          cd "$WORK/project"
+          "$WORK/supabase" migration new experience_visual_reference_inventory
+          sleep 1
+          "$WORK/supabase" migration new experience_visual_review_queue
+          find supabase/migrations -maxdepth 1 -type f -printf 'FACTORY_VISUAL_MIGRATION_FILE=%f\n' | sort

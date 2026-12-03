@@ -39,7 +39,10 @@ def main():
             check(source_role in ('security','qa'));
           create table public.factory_journeys(id uuid primary key,project_id uuid,request_id uuid,
             request_snapshot jsonb,execution_generation bigint,candidate_commit text,state text,
-            preview_merge_sha text,production_release_sha text,updated_at timestamptz default now());
+            preview_merge_sha text,production_release_sha text,updated_at timestamptz default now(),
+            request_source text,auth_actor_ref text,request_digest text);
+          create table public.factory_project_attachments(id uuid primary key,project_id uuid,draft_id uuid,
+            operator_user_id uuid,storage_bucket text,storage_path text,sha256 text,mime_type text,size_bytes bigint,finalized_at timestamptz);
           create table public.factory_deployments(id uuid primary key default gen_random_uuid(),
             run_id uuid,environment text,status text,deployment_ref text,metadata jsonb);
         """)
@@ -167,6 +170,38 @@ def main():
         assert one("select status from public.factory_runs where id=%s",(f[1],))=="awaiting_release"
         reject(lambda:db.execute("update public.factory_runs set candidate_commit=%s where id=%s",("f"*40,f[1])))
         db.execute("update public.factory_runs set status='preview_ready' where id=%s",(f[1],))
+
+        f=fixture("reference-fence")
+        pid,_,request,jid,_,_,spec=f[0]
+        actor,attachment=uuid4(),uuid4()
+        obj=f"{actor}/continuations/{pid}/{request}/{attachment}-fixture.png"
+        digest="b"*64
+        row={"attachment_id":str(attachment),"sha256":digest,"media_type":"image/png","size_bytes":1024}
+        request_digest=one("select request_snapshot->>'digest' from public.factory_journeys where id=%s",(jid,))
+        db.execute("""update public.factory_journeys set request_source='factory-console',auth_actor_ref=%s,request_digest=%s,
+            request_snapshot=jsonb_set(jsonb_set(request_snapshot,'{visual_reference_inventory_v1,references}',%s::jsonb),
+            '{visual_reference_inventory_v1,reference_count}','1'::jsonb) where id=%s""",
+            ("console:"+str(actor),request_digest,json.dumps([row]),jid))
+        db.execute("insert into public.factory_project_attachments values(%s,%s,%s,%s,'factory-project-files',%s,%s,'image/png',1024,now())",
+            (attachment,pid,request,actor,obj,digest))
+        j=enqueue(f);c=claim(j)
+        def read_ref(a=attachment,t=c["claim_token"]):
+            return rpc("factory_authorize_visual_reference_read_v1",j["job_id"],t,a)
+        receipt=read_ref()
+        assert receipt["path"]==obj and receipt["sha256"]==digest
+        reject(lambda:read_ref(uuid4()))
+        reject(lambda:read_ref(t=uuid4()))
+        db.execute("update public.factory_project_attachments set sha256=%s where id=%s",("a"*64,attachment))
+        reject(read_ref)
+        db.execute("update public.factory_project_attachments set sha256=%s where id=%s",(digest,attachment))
+        db.execute("update public.factory_project_execution_controls set state='paused' where project_id=%s",(pid,))
+        reject(read_ref)
+        db.execute("update public.factory_project_execution_controls set state='running' where project_id=%s",(pid,))
+        db.execute("update public.factory_visual_review_jobs set lease_expires_at=now()-interval '1 second' where id=%s",(j["job_id"],))
+        reject(read_ref)
+        assert db.execute("""select has_function_privilege('anon','public.factory_authorize_visual_reference_read_v1(uuid,uuid,uuid)','execute'),
+            has_function_privilege('authenticated','public.factory_authorize_visual_reference_read_v1(uuid,uuid,uuid)','execute'),
+            has_function_privilege('service_role','public.factory_authorize_visual_reference_read_v1(uuid,uuid,uuid)','execute')""").fetchone()==(False,False,True)
 
         f=fixture("pause")
         j=enqueue(f);c=claim(j)

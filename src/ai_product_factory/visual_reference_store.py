@@ -76,14 +76,20 @@ class SupabaseVisualReferenceStore:
         cfg=config or resolve_supabase_server_config()
         url=urlsplit(cfg.url)
         if (url.scheme!="https" or not url.hostname or not re.fullmatch(r"[a-z0-9]+\.supabase\.co",url.hostname)
-                or url.netloc!=url.hostname or url.path or url.query or url.fragment):
+                or url.netloc!=url.hostname or url.path not in ('','/functions/v1/factory-runtime-control-plane') or url.query or url.fragment):
             raise ReviewBlocked("visual_reference_control_plane_origin_invalid")
         self.origin=cfg.url
+        self.broker=url.path=='/functions/v1/factory-runtime-control-plane'
         self.headers=dict(cfg.headers)
         self.opener=opener or urllib.request.build_opener(_NoRedirect())
 
-    def _get(self,path:str,limit:int)->bytes:
-        req=urllib.request.Request(self.origin+path,headers={**self.headers,"Cache-Control":"no-store"},method="GET")
+    def _get(self,path:str,limit:int,*,body=None)->bytes:
+        headers={**self.headers,"Cache-Control":"no-store"}
+        data=None
+        if body is not None:
+            headers["Content-Type"]="application/json"
+            data=json.dumps(body,separators=(",",":")).encode()
+        req=urllib.request.Request(self.origin+path,headers=headers,data=data,method="POST" if data is not None else "GET")
         try:
             with self.opener.open(req,timeout=25) as response:
                 if response.geturl()!=req.full_url:
@@ -100,7 +106,7 @@ class SupabaseVisualReferenceStore:
         except (UnicodeError,ValueError) as exc:
             raise ReviewBlocked("visual_reference_metadata_invalid") from exc
 
-    def read(self, identity:ReviewIdentity, spec:ReviewSpecification, *, authorize, checkpoint):
+    def read(self, identity:ReviewIdentity, spec:ReviewSpecification, *, authorize, checkpoint, claim=None):
         # The explicit policy check must happen before any private bytes are read.
         authorize(identity,spec.digest)
         checkpoint()
@@ -133,8 +139,15 @@ class SupabaseVisualReferenceStore:
             prefix=operator+"/continuations/"+identity.project_id+"/"+identity.request_id+"/"+str(row.get("id"))+"-"
             if not isinstance(row.get("storage_path"),str) or not row["storage_path"].startswith(prefix):
                 raise ReviewBlocked("visual_reference_storage_scope_mismatch")
+        by_path={row["storage_path"]:row["id"] for row in metadata}
         def read_object(bucket,path):
             checkpoint()
+            if self.broker:
+                from .visual_review_queue import VisualClaim
+                if not isinstance(claim,VisualClaim) or claim.job.identity!=identity:
+                    raise ReviewBlocked("visual_reference_broker_claim_required")
+                return self._get("/visual-reference/read",MAX_IMAGE_BYTES,body={
+                    "job_id":claim.job.job_id,"claim_token":claim.token,"attachment_id":by_path[path]})
             return self._get("/storage/v1/object/"+quote(bucket,safe="")+"/"+"/".join(quote(p,safe="") for p in path.split("/")),MAX_IMAGE_BYTES)
         result=read_reference_images(spec,rows=metadata,read_object=read_object)
         checkpoint()

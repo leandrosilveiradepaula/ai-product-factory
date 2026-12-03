@@ -180,8 +180,8 @@ class TrustedPreviewVisualFixture:
             checkpoint()
             return tuple(captures)
 
-    def references(self,job,spec,checkpoint):
-        return self.source.read(job.identity,spec,authorize=self.authorize,checkpoint=checkpoint)
+    def references(self,job,spec,checkpoint,*,claim=None):
+        return self.source.read(job.identity,spec,authorize=self.authorize,checkpoint=checkpoint,claim=claim)
 
 
 def run_configured_visual_review(job:VisualJob,queue,*,verify_candidate=None)->dict:

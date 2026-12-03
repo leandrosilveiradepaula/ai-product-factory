@@ -118,6 +118,8 @@ jobs:
         run: node --test scripts/tests/preview_first_party_headers.test.mjs scripts/tests/preview_browser_integrity.test.mjs
       - name: Product experience capture contract tests
         run: node --test scripts/tests/product_experience_browser.test.mjs
+      - name: Request-bound binary visual reference broker tests
+        run: node --experimental-strip-types --test scripts/tests/visual_reference_broker.test.mjs
       - name: B3 WCAG mobile capture route identity and 44-scan fail-closed contracts
         run: node --test scripts/test_console_accessibility_contract.mjs
       - name: Console served SHA reconcilation contract tests

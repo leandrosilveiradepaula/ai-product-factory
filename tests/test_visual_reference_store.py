@@ -67,6 +67,10 @@ class PrivateReferenceTests(unittest.TestCase):
             data = json.dumps([self.journey]).encode()
         elif "/rest/v1/factory_project_attachments?" in url:
             data = json.dumps([self.row]).encode()
+        elif url.endswith("/visual-reference/read"):
+            assert request.method=="POST"
+            assert json.loads(request.data)=={"job_id":uid(40),"claim_token":uid(42),"attachment_id":self.r.attachment_id}
+            data=self.refs[0].image.data
         elif "/storage/v1/object/" in url:
             data = self.refs[0].image.data
         else:
@@ -112,6 +116,20 @@ class PrivateReferenceTests(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ReviewBlocked):
                 self.read()
             self.assertFalse(any("/storage/v1/" in url for url in self.calls))
+
+    def test_broker_uses_claim_bound_binary_route(self):
+        from ai_product_factory.visual_review_queue import VisualJob,VisualClaim
+        self.store=SupabaseVisualReferenceStore(config=SimpleNamespace(
+            url="https://fixture.supabase.co/functions/v1/factory-runtime-control-plane",
+            headers={"Authorization":"Bearer fixture-oidc"}),opener=self.opener)
+        claim=VisualClaim(VisualJob(uid(40),self.i,uid(41),"https://fixture.vercel.app"),uid(42),0)
+        self.assertEqual(self.store.read(self.i,self.spec,authorize=self.authorize,checkpoint=self.checkpoint,claim=claim),self.refs)
+        self.assertTrue(self.calls[-1].endswith("/visual-reference/read"))
+        self.assertFalse(any("/storage/v1/" in url for url in self.calls))
+        self.calls.clear()
+        with self.assertRaises(ReviewBlocked):
+            self.store.read(self.i,self.spec,authorize=self.authorize,checkpoint=self.checkpoint)
+        self.assertFalse(any(url.endswith("/visual-reference/read") for url in self.calls))
 
     def test_redirect_is_rejected(self):
         self.opener.open.side_effect=lambda request,timeout:Response(

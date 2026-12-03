@@ -133,7 +133,7 @@ class VisualFixture(Protocol):
     def specification(self,job:VisualJob)->ReviewSpecification: ...
     def authorize(self,identity:ReviewIdentity,spec_digest:str)->None: ...
     def capture(self,job:VisualJob,spec:ReviewSpecification,checkpoint:Callable)->tuple: ...
-    def references(self,job:VisualJob,spec:ReviewSpecification,checkpoint:Callable)->tuple: ...
+    def references(self,job:VisualJob,spec:ReviewSpecification,checkpoint:Callable,*,claim:VisualClaim)->tuple: ...
 
 
 def execute_visual_job(*,job:VisualJob,worker_id:str,queue:SupabaseVisualReviewQueue,
@@ -165,7 +165,7 @@ def execute_visual_job(*,job:VisualJob,worker_id:str,queue:SupabaseVisualReviewQ
         checkpoint()
         captures=fixture.capture(job,spec,checkpoint)
         checkpoint()
-        references=fixture.references(job,spec,checkpoint)
+        references=fixture.references(job,spec,checkpoint,claim=claim)
         checkpoint()
         def admit(count):
             nonlocal admitted

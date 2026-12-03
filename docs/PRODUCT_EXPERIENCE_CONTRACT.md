@@ -76,3 +76,14 @@ run/SHA/época, independente de qual RPC de entrega foi chamada.
 4. Preservar apenas metadados e hashes dos screenshots; captura temporária é apagada ao concluir. Se retenção privada de pixels for requerida, definir acesso e prazo antes de habilitar.
 
 PR em draft. Sem produção, sem alterações nos pilotos, sem migrations aplicadas e sem chamadas pagas. O merge de produção continua humano.
+
+## Integração de transporte do runtime
+
+O runner real usa o broker OIDC em `/functions/v1/factory-runtime-control-plane`.
+Para binários usa POST `/visual-reference/read`, no workflow principal autorizado,
+com UUID de job, claim e anexo. A RPC interna resolve o caminho pela referência
+congelada e pela lease, sem aceitar bucket, caminho ou URL do caller.
+O broker confere tamanho, hash e lease novamente antes de retornar o objeto.
+A API genérica não acessa a tabela de leases nem a RPC interna de autorização
+do Storage. A publicação do broker alterado permanece gate de acesso explícito
+antes da migration e da ativação.

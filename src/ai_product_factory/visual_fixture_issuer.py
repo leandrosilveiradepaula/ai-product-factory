@@ -261,6 +261,6 @@ class BrokeredPreviewVisualFixture:
         if result is None:raise ReviewBlocked("qa_fixture_capture_unavailable")
         return result
 
-    def references(self,job,spec,checkpoint):
+    def references(self,job,spec,checkpoint,*,claim=None):
         if not self.capture_closed:raise ReviewBlocked("qa_fixture_session_not_revoked")
-        return self.delegate.source.read(job.identity,spec,authorize=self.authorize,checkpoint=checkpoint)
+        return self.delegate.source.read(job.identity,spec,authorize=self.authorize,checkpoint=checkpoint,claim=claim)

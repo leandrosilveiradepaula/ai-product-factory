@@ -448,6 +448,50 @@ create trigger factory_require_visual_release_receipt_v1
 before insert or update of status,candidate_commit,metadata,task_id,journey_id on public.factory_runs
 for each row execute function public.factory_require_visual_release_receipt_v1();
 
+-- Resolve one frozen object for the broker, never a caller-provided path.
+create function public.factory_authorize_visual_reference_read_v1(
+ p_job_id uuid,p_token uuid,p_attachment_id uuid
+) returns jsonb language plpgsql security invoker set search_path='' as $fn$
+declare q public.factory_visual_review_jobs%rowtype; j public.factory_journeys%rowtype;
+ a public.factory_project_attachments%rowtype; v jsonb; ref jsonb; prefix text;
+begin
+ select * into q from public.factory_visual_review_jobs where id=p_job_id for update;
+ if not found or q.status is distinct from 'claimed' or p_token is null
+    or q.claim_token is distinct from p_token or q.lease_expires_at is null or q.lease_expires_at<=now()
+    or p_attachment_id is null
+ then raise exception 'visual reference lease invalid' using errcode='PT409'; end if;
+ v:=public.factory_visual_review_fence_v1(q.run_id,q.candidate_commit,q.contract_digest,q.deployment_ref);
+ if v->>'request_id' is distinct from q.request_id::text
+    or v->>'execution_generation' is distinct from q.execution_generation::text
+    or v->>'team_plan_id' is distinct from q.team_plan_id::text
+ then raise exception 'visual reference identity changed' using errcode='PT409'; end if;
+ select * into j from public.factory_journeys where project_id=q.project_id and request_id=q.request_id for share;
+ if not found or j.request_source is distinct from 'factory-console'
+    or coalesce(j.auth_actor_ref,'') !~ '^console:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+    or j.request_snapshot->'visual_reference_inventory_v1'->>'request_id' is distinct from q.request_id::text
+    or j.request_snapshot->'visual_reference_inventory_v1'->>'project_id' is distinct from q.project_id::text
+    or j.request_snapshot->'visual_reference_inventory_v1'->>'request_digest' is distinct from j.request_digest
+ then raise exception 'visual reference inventory unavailable' using errcode='PT409'; end if;
+ select value into ref from jsonb_array_elements(j.request_snapshot->'visual_reference_inventory_v1'->'references')
+ where value->>'attachment_id'=p_attachment_id::text;
+ if not found then raise exception 'visual reference not in request' using errcode='PT409'; end if;
+ select * into a from public.factory_project_attachments where id=p_attachment_id and project_id=q.project_id
+   and draft_id=q.request_id and operator_user_id=substring(j.auth_actor_ref from 9)::uuid for share;
+ if not found then raise exception 'visual reference attachment missing' using errcode='PT409'; end if;
+ prefix:=substring(j.auth_actor_ref from 9)||'/continuations/'||q.project_id::text||'/'||q.request_id::text||'/'||p_attachment_id::text||'-';
+ if a.finalized_at is null or a.storage_bucket is distinct from 'factory-project-files'
+    or coalesce(a.storage_path,'') !~ '^[A-Za-z0-9_./-]{1,512}$'
+    or a.storage_path ~ '(^|/)(\.\.?|)(/|$)' or not starts_with(a.storage_path,prefix)
+    or a.sha256 is distinct from ref->>'sha256' or a.sha256 !~ '^[a-f0-9]{64}$'
+    or a.mime_type is distinct from ref->>'media_type' or a.mime_type not in ('image/png','image/jpeg','image/webp')
+    or a.size_bytes::text is distinct from ref->>'size_bytes' or a.size_bytes not between 1 and 4194304
+ then raise exception 'visual reference object binding invalid' using errcode='PT409'; end if;
+ return jsonb_build_object('attachment_id',a.id,'bucket',a.storage_bucket,'path',a.storage_path,
+    'sha256',a.sha256,'media_type',a.mime_type,'size_bytes',a.size_bytes);
+end $fn$;
+revoke all on function public.factory_authorize_visual_reference_read_v1(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.factory_authorize_visual_reference_read_v1(uuid,uuid,uuid) to service_role;
+
 -- Explicit service-side RPC grants only, no definer privilege elevation.
 revoke all on function public.factory_visual_review_fence_v1(uuid,text,text,text) from public,anon,authenticated;
 revoke all on function public.factory_enqueue_visual_review_v1(uuid,text,text,text) from public,anon,authenticated;
