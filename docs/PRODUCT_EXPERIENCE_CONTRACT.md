@@ -25,10 +25,42 @@ Intake autorizado → Discovery/Specification → contrato de experiência → p
 - Reprovação com correções dentro dos arquivos integrados e escopos do plano gera uma onda de reparo atribuída a um builder já autorizado. O contador é por Change Set e limitado a três ciclos. A jornada V2 retorna a executing antes do novo candidato, preservando evidências anteriores. SHA novo exige CI, Preview e nova avaliação; não pode herdar PASS antigo.
 - Claims pré-chamada expirados têm limite de três; avaliação já iniciada e sem recibo fica uncertain, nunca repetida automaticamente. Recovery registra vencimento. A decisão visual não autoriza merge nem altera gates humanos.
 
+## Emissão automática de sessões QA — contrato v1
+
+O modo `FACTORY_VISUAL_FIXTURE_POLICY_DIR` substitui grants manuais por job.
+A configuração privada, aprovada por projeto **e pedido**, contém UUID da
+aprovação, validade, backend QA isolado, origem fixa do emissor independente,
+credencial exclusiva de lease, prefixo/sufixo do Preview, marcadores de
+fixture, rotas/estados autorizados e inventário exato de hashes cujo egress
+foi aprovado. Não pode coexistir com o modo manual. O candidato nunca escreve
+esta política; nenhum token Factory/Control Plane/GitHub é repassado.
+
+O emissor confiável implementa POST `/v1/fixture-lease/issue` e
+`/v1/fixture-lease/revoke`. Recebe somente a identidade do job, nonce,
+digest de especificação/política e inventário de estados, nunca briefing,
+referências ou dados do operador. A resposta vincula sessão, backend QA e
+Preview ao pedido exato. Modo inicial: cookies HttpOnly Secure de sessão
+sintética, host exato, expiração máxima de 15 minutos, sem refresh token
+no localStorage. O emissor deve limitar a credencial ao backend QA e
+implementar revogação idempotente por job/nonce inclusive após perda da
+resposta. O worker solicita a lease somente dentro do claim, usa diretório
+temporário 0700, apaga a sessão local e exige recibo de revogação com zero
+sessões antes de ler referências ou enviar screenshots ao modelo. Se a
+política mudar, o projeto pausar, o Preview mudar ou o emissor falhar, bloqueia.
+
+Este contrato possui testes de integração simulando o emissor e revogação;
+nenhum emissor real foi instalado ou autorizado. Não confundir o broker
+histórico do Console (operadores temporários) com QA isolada de produtos.
+A primeira integração real deve usar backend sintético existente e aprovado,
+sem provisionar conta privilegiada ou um projeto pago por conveniência.
+O SQL candidato também adiciona um trigger de defesa em profundidade para
+impedir `awaiting_release` de um Change Set UI sem recibo visual do mesmo
+run/SHA/época, independente de qual RPC de entrega foi chamada.
+
 ## Antes de ativar em produção
 
 1. As duas propostas SQL continuam fora da pasta de migrations. Promover versões, validar contra o schema completo e revisar compatibilidade com o broker/runner de produção; aplicar somente com autorização humana.
-2. Provisionar emissão automática de grants e sessões de QA isoladas por projeto/estado. O mecanismo de consumo e captura está implementado, mas nenhum emissor ou credencial de QA genérica foi provisionado. Não reutilizar contas reais nem ampliar acesso. Aprovar explicitamente egress de referências e capturas autorizadas.
+2. Configurar um emissor independente compatível com o contrato de lease e sessões QA isoladas por projeto/estado. O cliente e o ciclo automático de emissão, captura e revogação estão implementados; o emissor real e a credencial dedicada ainda não foram provisionados. Não reutilizar contas reais nem ampliar acesso. Aprovar explicitamente egress de referências e capturas autorizadas.
 3. Validar o ciclo real com dados sintéticos e referências de uma solicitação autorizada da Factory, incluindo reprovação, repair wave, novo SHA e aprovação independente. Testes com PNGs/transportes sintéticos e PostgreSQL descartável não provam estética real.
 4. Preservar apenas metadados e hashes dos screenshots; captura temporária é apagada ao concluir. Se retenção privada de pixels for requerida, definir acesso e prazo antes de habilitar.
 

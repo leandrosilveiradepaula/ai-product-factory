@@ -403,6 +403,51 @@ begin
  return jsonb_build_object('job_id',q.id,'status',v_status,'repair_job_id',v_repair,'release_authorized',false);
 end $fn$;
 
+-- Defense in depth: a caller using another delivery transition RPC must not
+-- skip the semantic review. Legacy plans remain governed by their own
+-- historical contract. This guard never authorizes a merge or a release.
+create function public.factory_require_visual_release_receipt_v1()
+returns trigger language plpgsql security invoker set search_path='' as $fn$
+declare s public.factory_change_sets%rowtype; v_plan jsonb; q public.factory_visual_review_jobs%rowtype;
+begin
+ if new.status is distinct from 'awaiting_release' then return new; end if;
+ if tg_op='UPDATE' and old.status=new.status and old.candidate_commit is not distinct from new.candidate_commit
+    and old.task_id=new.task_id and old.journey_id is not distinct from new.journey_id
+    and old.metadata->>'change_set_id' is not distinct from new.metadata->>'change_set_id'
+ then return new; end if;
+ select * into s from public.factory_change_sets where release_run_id=new.id for share;
+ if not found then
+   if new.metadata->>'source'='change-set' then
+     raise exception 'release run not bound to current Change Set' using errcode='PT409';
+   end if;
+   return new;
+ end if;
+ select plan into v_plan from public.factory_execution_team_plans where id=s.team_plan_id and project_id=s.project_id for share;
+ if not found then raise exception 'release plan missing' using errcode='PT409'; end if;
+ if not (v_plan ? 'product_experience') then return new; end if;
+ if v_plan->'product_experience'->'required'='false'::jsonb then return new; end if;
+ if v_plan->'product_experience'->'required' is distinct from 'true'::jsonb
+    or s.candidate_commit is distinct from new.candidate_commit
+    or s.status is distinct from 'ci_pending' or s.journey_id is distinct from new.journey_id
+ then raise exception 'visual release identity invalid' using errcode='PT409'; end if;
+ select * into q from public.factory_visual_review_jobs
+ where change_set_id=s.id and run_id=new.id and candidate_commit=new.candidate_commit
+ and team_plan_id=s.team_plan_id and project_id=s.project_id and status='passed'
+ and contract_digest=v_plan->'product_experience'->>'digest' for share;
+ if not found or q.receipt->'passed' is distinct from 'true'::jsonb
+    or q.receipt->'release_authorized' is distinct from 'false'::jsonb
+    or q.execution_generation::text is distinct from new.metadata->>'execution_generation'
+    or not exists(select 1 from public.factory_project_execution_controls c
+       where c.project_id=s.project_id and c.state='running' and c.generation=q.execution_generation)
+ then raise exception 'independent visual release receipt required' using errcode='PT409'; end if;
+ return new;
+end $fn$;
+revoke all on function public.factory_require_visual_release_receipt_v1() from public,anon,authenticated;
+grant execute on function public.factory_require_visual_release_receipt_v1() to service_role;
+create trigger factory_require_visual_release_receipt_v1
+before insert or update of status,candidate_commit,metadata,task_id,journey_id on public.factory_runs
+for each row execute function public.factory_require_visual_release_receipt_v1();
+
 -- Explicit service-side RPC grants only, no definer privilege elevation.
 revoke all on function public.factory_visual_review_fence_v1(uuid,text,text,text) from public,anon,authenticated;
 revoke all on function public.factory_enqueue_visual_review_v1(uuid,text,text,text) from public,anon,authenticated;

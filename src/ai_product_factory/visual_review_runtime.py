@@ -187,7 +187,8 @@ class TrustedPreviewVisualFixture:
 def run_configured_visual_review(job:VisualJob,queue,*,verify_candidate=None)->dict:
     # No fixture, no claim, no model probe, no automatic access expansion.
     directory=os.getenv("FACTORY_VISUAL_FIXTURE_DIR","").strip()
-    if (not directory or verify_candidate is None
+    policy_directory=os.getenv("FACTORY_VISUAL_FIXTURE_POLICY_DIR","").strip()
+    if ((not directory and not policy_directory) or (directory and policy_directory) or verify_candidate is None
             or os.getenv("FACTORY_VISUAL_FIXTURE_EGRESS_ENABLED")!="true"):
         return {"claimed":False,"status":"visual_fixture_waiting_configuration","release_authorized":False}
     if (os.getenv("FACTORY_PRIMARY_MODEL_ENABLED")!="true" or selected_primary_provider()!="openai"):
@@ -196,7 +197,11 @@ def run_configured_visual_review(job:VisualJob,queue,*,verify_candidate=None)->d
         if RuntimeAuthResolver().resolve_primary_api().kind not in (AuthKind.OPENAI_API_KEY,AuthKind.OPENAI_API_WIF):
             raise PermissionError("visual primary authentication unavailable")
         require_primary_cost_capacity()
-        fixture=TrustedPreviewVisualFixture(directory=Path(directory),job=job,verify_candidate=verify_candidate)
+        fixture=TrustedPreviewVisualFixture(directory=Path(directory or policy_directory),job=job,verify_candidate=verify_candidate)
+        if policy_directory:
+            from .visual_fixture_issuer import BrokeredPreviewVisualFixture
+            fixture=BrokeredPreviewVisualFixture(directory=Path(policy_directory),job=job,
+                verify_candidate=verify_candidate,delegate=fixture,read_policy=_read_json)
         provider=MeteredPrimaryProvider(OpenAIResponsesProvider(visual_review_enabled=True))
         def admit_batches(count):
             policy=require_primary_cost_capacity()

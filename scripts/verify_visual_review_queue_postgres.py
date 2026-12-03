@@ -141,6 +141,7 @@ def main():
             return rpc("factory_complete_visual_review_v1",j["job_id"],c["claim_token"],receipt,p)
         f=fixture("passing")
         reject(lambda:rpc("factory_enqueue_visual_review_v1",f[1],f[2],CONTRACT,"wrong"))
+        reject(lambda:db.execute("update public.factory_runs set status='awaiting_release' where id=%s",(f[1],)))
         j=enqueue(f)
         assert enqueue(f)["job_id"]==j["job_id"]
         c=claim(j)
@@ -162,6 +163,10 @@ def main():
         assert enqueue(f)["receipt"]==receipt
         assert one("select count(*) from public.factory_definition_of_done_evidence where run_id=%s and status='passed'",(f[1],))==1
         assert one("select status from public.factory_runs where id=%s",(f[1],))=="preview_ready"
+        db.execute("update public.factory_runs set status='awaiting_release' where id=%s",(f[1],))
+        assert one("select status from public.factory_runs where id=%s",(f[1],))=="awaiting_release"
+        reject(lambda:db.execute("update public.factory_runs set candidate_commit=%s where id=%s",("f"*40,f[1])))
+        db.execute("update public.factory_runs set status='preview_ready' where id=%s",(f[1],))
 
         f=fixture("pause")
         j=enqueue(f);c=claim(j)
