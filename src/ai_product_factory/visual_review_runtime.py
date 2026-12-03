@@ -24,6 +24,8 @@ from .visual_reference_store import SupabaseVisualReferenceStore
 from .visual_review_blueprint import build_review_specification
 from .visual_review_queue import VisualJob, execute_visual_job
 from .primary_cost_config import require_primary_cost_capacity
+from .supabase_operational_health import SupabaseOperationalHealthReader
+from .cost_policy import require_cost_ceiling
 from .primary_provider_selection import selected_primary_provider
 from .metered_provider import MeteredPrimaryProvider
 from .openai_provider import OpenAIResponsesProvider
@@ -197,6 +199,16 @@ def run_configured_visual_review(job:VisualJob,queue,*,verify_candidate=None)->d
         require_primary_cost_capacity()
         fixture=TrustedPreviewVisualFixture(directory=Path(directory),job=job,verify_candidate=verify_candidate)
         provider=MeteredPrimaryProvider(OpenAIResponsesProvider(visual_review_enabled=True))
-        return execute_visual_job(job=job,worker_id="factory-preview-visual",queue=queue,fixture=fixture,execute=provider.execute)
+        def admit_batches(count):
+            policy=require_primary_cost_capacity()
+            ledger=SupabaseOperationalHealthReader().read_cost_ledger()
+            if ledger.unknown_cost_events:
+                raise PermissionError("unknown paid cost prevents visual review")
+            # Conservative admission for every planned batch; the existing
+            # metered provider checks and records each actual reservation.
+            require_cost_ceiling(budget=policy.budget_usd,known_spend=ledger.known_cost,
+                reserved_cost=policy.reserve_usd*count,strict=True)
+        return execute_visual_job(job=job,worker_id="factory-preview-visual",queue=queue,fixture=fixture,
+                                  execute=provider.execute,admit_batches=admit_batches)
     except (ReviewBlocked,PermissionError,RuntimeError,ValueError):
         return {"claimed":False,"status":"visual_review_admission_blocked","release_authorized":False}
