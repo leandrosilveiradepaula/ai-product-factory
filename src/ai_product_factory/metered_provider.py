@@ -47,6 +47,29 @@ class MeteredPrimaryProvider:
             reserve_usd = require_primary_cost_capacity().reserve_usd
         if reserve_usd <= 0:
             raise ValueError("primary cost policy reservation must be positive")
+        if request.visual_images:
+            # GPT-5.6 Terra high-detail images: at most 2500 patches times
+            # 1.2, priced at the documented input-token rate. UTF-8 bytes are
+            # a conservative upper bound on prompt tokens; include schema.
+            import json
+            from .openai_provider import OpenAIResponsesProvider
+            from .visual_image_input import MAX_VISUAL_PROMPT_BYTES
+            from .models import Complexity
+            if (not isinstance(self.provider, OpenAIResponsesProvider)
+                    or self.provider.visual_review_enabled is not True
+                    or self.provider.api_url != "https://api.openai.com/v1/responses"
+                    or self.provider.policy.model_for(Complexity.MEDIUM) != "gpt-5.6-terra"
+                    or request.output_schema is None or request.max_output_tokens is None):
+                raise PermissionError("visual review provider/cost policy unavailable")
+            text_bound = len(self.provider._render_prompt(request).encode()) + len(json.dumps(request.output_schema).encode()) + 2048
+            if text_bound > MAX_VISUAL_PROMPT_BYTES:
+                raise PermissionError("visual review prompt and schema exceed cost bound")
+            input_bound = text_bound + len(request.visual_images) * 3000
+            upper_cost = estimate_openai_text_cost_usd(model="gpt-5.6-terra", usage={
+                "input_tokens": input_bound, "output_tokens": request.max_output_tokens,
+            })
+            if upper_cost > reserve_usd:
+                raise PermissionError("visual review estimated upper cost exceeds persisted reservation")
         auth = RuntimeAuthResolver().resolve_primary_api()
         reservation = store.record_tool_usage(
             run_id=request.run_id,
