@@ -1083,12 +1083,47 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
    baseline_ref=item.candidate_commit,result=payload)
   trace.record_delivery_evidence(run_id=item.run_id,evidence_type="experience_browser",status="passed",
    evidence_ref=verified.deployment.deployment_ref,metadata=payload)
-  # This candidate implements only the objective browser evaluator. Never
-  # advance UI work to human release until an independently verified visual
-  # reviewer is integrated. The normal non-UI/legacy path is unchanged.
-  return {"claimed":True,"status":"experience_visual_review_pending","run_id":item.run_id,
-   "pr_number":item.pr_number,"candidate_commit":item.candidate_commit,
-   "reason":"objective_browser_checks_passed_visual_review_pending"}
+  # The new lane is deliberately inert until its SQL, trusted fixture
+  # authorization and runtime activation are reviewed. Existing UI gates
+  # remain fail-closed even if the optional runtime is not configured.
+  if os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")!="true":
+   return {"claimed":True,"status":"experience_visual_review_pending","run_id":item.run_id,
+    "pr_number":item.pr_number,"candidate_commit":item.candidate_commit,
+    "reason":"objective_browser_checks_passed_visual_review_pending"}
+  from .experience_visual_review import ReviewIdentity, ReviewBlocked
+  from .visual_review_queue import SupabaseVisualReviewQueue,VisualJob
+  from .visual_review_runtime import run_configured_visual_review
+  try:
+   identity=ReviewIdentity(item.project_id,item.request_id,item.run_id,item.change_set_id,
+    item.candidate_commit,experience.contract_digest,verified.deployment.deployment_ref,item.execution_generation)
+   visual_queue=SupabaseVisualReviewQueue()
+   admission=visual_queue.enqueue(identity,verified.deployment.preview_url)
+   if admission["status"]=="queued" or admission["status"]=="claimed":
+    # Exact deployment, durable attempt and separate fixture permission are
+    # mandatory. No configured fixture means no credential read/model call.
+    visual_result=run_configured_visual_review(VisualJob.from_response(admission),visual_queue)
+    if visual_result.get("status")=="passed":
+     admission=visual_queue.enqueue(identity,verified.deployment.preview_url)
+    else:
+     return {"claimed":True,"status":"experience_"+str(visual_result.get("status") or "visual_review_pending"),
+      "run_id":item.run_id,"candidate_commit":item.candidate_commit,"pr_number":item.pr_number,
+      "visual_review_job_id":admission["job_id"],"release_authorized":False}
+   if admission["status"]!="passed":
+    return {"claimed":True,"status":"experience_visual_"+admission["status"],"run_id":item.run_id,
+     "candidate_commit":item.candidate_commit,"pr_number":item.pr_number,"visual_review_job_id":admission["job_id"],
+     "release_authorized":False}
+   # Release remains a separate policy decision and human merge. Recheck
+   # live PR identity after potentially lengthy visual review.
+   refreshed_pr=github.get_pull_request(item.pr_number)
+   if (getattr(refreshed_pr,"merged",False) or getattr(refreshed_pr,"state","open")!="open"
+       or refreshed_pr.head_sha!=item.candidate_commit):
+    raise ReviewBlocked("visual_review_candidate_changed")
+   _require_current_preview_base(github,refreshed_pr)
+   _assert_project_followup(item)
+  except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
+  except (ReviewBlocked,RuntimeError,ValueError,PermissionError):
+   return {"claimed":True,"status":"experience_visual_gate_blocked","run_id":item.run_id,
+    "candidate_commit":item.candidate_commit,"pr_number":item.pr_number,"release_authorized":False}
  if late is not None:
   store.record_audit_event(run_id=item.run_id,event_type="release.policy.late_evidence_reassessment",
    payload=late.audit_payload(),actor_ref="preview-followup")
