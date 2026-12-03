@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
 from .models import ExecutionRoute
+from .visual_image_input import VisualImageInput, require_image_batch, MAX_VISUAL_OUTPUT_TOKENS, MAX_VISUAL_PROMPT_BYTES
 
 
 class ModelRole(StrEnum):
@@ -23,11 +24,17 @@ class ModelRequest:
     constraints: tuple[str, ...] = ()
     output_schema: dict | None = None
     max_output_tokens: int | None = None
+    visual_images: tuple[VisualImageInput, ...] = field(default=(), repr=False)
 
     def __post_init__(self):
         limit = self.max_output_tokens
         if limit is not None and (type(limit) is not int or limit < 1):
             raise ValueError("model request output limit must be a positive integer")
+        if self.visual_images:
+            require_image_batch(self.visual_images)
+            if (limit is None or limit > MAX_VISUAL_OUTPUT_TOKENS
+                    or len((self.objective + self.context).encode()) > MAX_VISUAL_PROMPT_BYTES):
+                raise ValueError("visual review request exceeds bounded token policy")
 
 
 @dataclass(frozen=True)
