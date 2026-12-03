@@ -48,8 +48,19 @@ temporário 0700, apaga a sessão local e exige recibo de revogação com zero
 sessões antes de ler referências ou enviar screenshots ao modelo. Se a
 política mudar, o projeto pausar, o Preview mudar ou o emissor falhar, bloqueia.
 
-Este contrato possui testes de integração simulando o emissor e revogação;
-nenhum emissor real foi instalado ou autorizado. Não confundir o broker
+A biblioteca `visual_fixture_authority.py` implementa o outro lado do contrato:
+registro SQLite privado, emissão única por job/nonce, tombstone para revogação
+anterior à emissão, uma lease aberta por job, teto de três alocações,
+recuperação de leases expiradas e transporte WSGI opcional atrás de TLS
+aprovado. `SyntheticSessionBackend` é um adaptador concreto de QA que
+armazena somente hashes dos tokens aleatórios, contexto sintético, host,
+rota e expiração; resolve e revoga sessões no servidor, sem usuários reais.
+O backend da aplicação de QA deve integrar essa resolução apenas no plano
+de dados sintético; não usar como Auth de produção. Testes usam SQLite real,
+emissão/resolução/revogação e transporte local sem credenciais reais.
+O emissor está implementado como biblioteca, mas nenhum serviço real foi
+instalado ou autorizado; integração de aplicação e configuração permanecem
+necessárias. Não confundir o broker
 histórico do Console (operadores temporários) com QA isolada de produtos.
 A primeira integração real deve usar backend sintético existente e aprovado,
 sem provisionar conta privilegiada ou um projeto pago por conveniência.
@@ -60,7 +71,7 @@ run/SHA/época, independente de qual RPC de entrega foi chamada.
 ## Antes de ativar em produção
 
 1. As duas propostas SQL continuam fora da pasta de migrations. Promover versões, validar contra o schema completo e revisar compatibilidade com o broker/runner de produção; aplicar somente com autorização humana.
-2. Configurar um emissor independente compatível com o contrato de lease e sessões QA isoladas por projeto/estado. O cliente e o ciclo automático de emissão, captura e revogação estão implementados; o emissor real e a credencial dedicada ainda não foram provisionados. Não reutilizar contas reais nem ampliar acesso. Aprovar explicitamente egress de referências e capturas autorizadas.
+2. Configurar o emissor independente implementado e um adaptador de aplicação em ambiente QA isolado por projeto/estado. A biblioteca de emissão, o cliente e o ciclo de captura/revogação estão implementados; nenhuma credencial dedicada, instância de emissor ou integração real com produto foi provisionada. Não reutilizar contas reais nem ampliar acesso. Aprovar explicitamente egress de referências e capturas autorizadas.
 3. Validar o ciclo real com dados sintéticos e referências de uma solicitação autorizada da Factory, incluindo reprovação, repair wave, novo SHA e aprovação independente. Testes com PNGs/transportes sintéticos e PostgreSQL descartável não provam estética real.
 4. Preservar apenas metadados e hashes dos screenshots; captura temporária é apagada ao concluir. Se retenção privada de pixels for requerida, definir acesso e prazo antes de habilitar.
 
