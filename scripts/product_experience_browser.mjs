@@ -5,7 +5,7 @@ const VIEWPORTS = [{width:1440,height:900},{width:390,height:844}];
 // Trusted runner only. The candidate cannot supply the verdict or screenshot.
 // No credentials, customer text, screenshot bytes, or cross-origin URLs are
 // returned. These are objective checks, not an assessment of aesthetics.
-export async function collectExperienceReport(page, previewOrigin) {
+export async function collectExperienceReport(page, previewOrigin, {onCapture=null}={}) {
   const surfaces = [];
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
@@ -66,8 +66,56 @@ export async function collectExperienceReport(page, previewOrigin) {
     // A later authorized private evidence pipeline will retain visual inputs.
     const png = await page.screenshot({type:"png", animations:"disabled",timeout:10000});
     if (new URL(page.url()).origin !== previewOrigin) throw new Error("experience_origin_changed");
-    surfaces.push({viewport:[viewport.width,viewport.height],
-      screenshot_sha256:createHash("sha256").update(png).digest("hex"),checks});
+    const record={viewport:[viewport.width,viewport.height],
+      screenshot_sha256:createHash("sha256").update(png).digest("hex"),checks};
+    if (onCapture) await onCapture(record, png);
+    surfaces.push(record);
   }
   return {version:1,source:"factory_trusted_chromium",surfaces,visual_review:"not_performed"};
+}
+
+/**
+ * Capture the exact approved route/state inventory inside a trusted session.
+ * The caller owns the private byte sink and the verified fixture/session.
+ * Never use candidate-provided paths, tokens, arbitrary URLs, screenshots or
+ * an unverified login redirect. This adapter performs no application writes.
+ */
+export async function collectReviewSurfaces({page, previewOrigin, surfaces, assertFixture, onCapture}) {
+  const origin = new URL(previewOrigin);
+  if (origin.protocol !== "https:" || origin.origin !== previewOrigin ||
+      !Array.isArray(surfaces) || !surfaces.length || surfaces.length>4 ||
+      typeof assertFixture!=="function" || typeof onCapture!=="function")
+    throw new Error("visual_capture_contract_invalid");
+  const keys = new Set();
+  for (const s of surfaces) {
+    if (!s || typeof s.key!=="string" || !/^[a-z][a-z0-9_-]{0,79}$/.test(s.key) || keys.has(s.key) ||
+        typeof s.route!=="string" || !/^\/(?:[A-Za-z0-9_~.-]+\/)*[A-Za-z0-9_~.-]*$/.test(s.route) ||
+        s.route.split("/").some(p=>p==="."||p==="..") ||
+        typeof s.state!=="string" || !/^[a-z][a-z0-9_-]{0,79}$/.test(s.state) ||
+        typeof s.marker!=="string" || !s.marker.trim() || s.marker.length>160 ||
+        typeof s.authenticated!=="boolean")
+      throw new Error("visual_capture_surface_invalid");
+    keys.add(s.key);
+  }
+  for (const s of surfaces) {
+    const target=new URL(s.route,previewOrigin);
+    if (target.origin!==previewOrigin || target.pathname!==s.route)
+      throw new Error("visual_capture_route_outside_origin");
+    const response=await page.goto(target.href,{waitUntil:"domcontentloaded",timeout:45000});
+    if (!response || response.status()>=400 || new URL(page.url()).origin!==previewOrigin ||
+        new URL(page.url()).pathname!==s.route)
+      throw new Error("visual_capture_surface_unavailable");
+    // This assertion MUST inspect independently established fixture state,
+    // authentication and expected semantic marker, not a model's self-report.
+    await assertFixture(page,s);
+    await collectExperienceReport(page,previewOrigin,{onCapture:async(record,png)=>{
+      const url=new URL(page.url());
+      if(url.origin!==previewOrigin || url.pathname!==s.route ||
+         !Object.values(record.checks).every(v=>v===true))
+        throw new Error("visual_capture_objective_checks_failed");
+      await assertFixture(page,s);
+      await onCapture({surface_key:s.key,observed_route:s.route,observed_state:s.state,
+        authenticated_fixture:s.authenticated,...record},png);
+    }});
+  }
 }
