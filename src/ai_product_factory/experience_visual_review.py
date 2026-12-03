@@ -6,7 +6,7 @@ review specification; its receipt is not a release authorization.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import json
 import re
@@ -16,7 +16,7 @@ from uuid import UUID
 from .model_executor import ModelRequest, ModelResult, ModelRole
 from .product_experience import VIEWPORTS
 from .visual_image_input import (
-    SHA256, VisualImageInput, MAX_IMAGES, MAX_IMAGE_BYTES, require_image_batch,
+    SHA256, VisualImageInput, MAX_IMAGES, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES, require_image_batch,
 )
 from .work_unit_context import path_is_within_scopes
 
@@ -27,6 +27,10 @@ RUBRIC = (
 )
 MIN_DIMENSION = 4
 MAX_FINDINGS = 16
+MAX_REVIEW_SURFACES = 12
+MAX_REVIEW_REFERENCES = 10
+MAX_REVIEW_BATCHES = 24
+MAX_REVIEW_INPUT_BYTES = 96 * 1024 * 1024
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_~.-]+/)*[A-Za-z0-9_~.-]*\Z")
 SLUG = re.compile(r"[a-z][a-z0-9_-]{0,79}\Z")
 SHA = re.compile(r"[a-f0-9]{40}\Z")
@@ -127,7 +131,8 @@ class ReviewSpecification:
                 or not all(isinstance(r, ReferenceReceipt) for r in self.references)
                 or len({r.attachment_id for r in self.references}) != len(self.references)
                 or len({r.sha256 for r in self.references}) != len(self.references)
-                or len(self.surfaces) * len(VIEWPORTS) + len(self.references) > MAX_IMAGES
+                or len(self.surfaces) > MAX_REVIEW_SURFACES
+                or len(self.references) > MAX_REVIEW_REFERENCES
                 or not isinstance(self.authorized_write_scopes, tuple)
                 or not self.authorized_write_scopes
                 or any(not isinstance(p, str) or not p or p == "." or p.startswith("/")
@@ -201,7 +206,7 @@ class Capture:
 
 
 def _inputs(identity: ReviewIdentity, spec: ReviewSpecification,
-            captures: tuple[Capture, ...], references: tuple[ReferenceImage, ...]):
+            captures: tuple[Capture, ...], references: tuple[ReferenceImage, ...], *, bounded=True):
     if ((identity.project_id, identity.request_id, identity.contract_digest)
             != (spec.project_id, spec.request_id, spec.contract_digest)):
         raise ReviewBlocked("visual_review_cross_request_or_contract")
@@ -233,7 +238,10 @@ def _inputs(identity: ReviewIdentity, spec: ReviewSpecification,
             raise ReviewBlocked("visual_reference_bytes_mismatch")
         labels.append({"kind":"reference","attachment_id":ref.receipt.attachment_id,"sha256":ref.image.sha256})
         images.append(ref.image)
-    require_image_batch(tuple(images))
+    if bounded:
+        require_image_batch(tuple(images))
+    elif sum(len(image.data) for image in images)>MAX_REVIEW_INPUT_BYTES:
+        raise ReviewBlocked("visual_review_total_input_too_large")
     return tuple(images), labels
 
 
@@ -315,6 +323,7 @@ class VisualReviewReceipt:
     model: str
     passed: bool
     review: dict
+    batch_receipts: tuple[dict,...] = ()
 
     def as_record(self) -> dict:
         from dataclasses import asdict
@@ -364,6 +373,95 @@ def evaluate_visual_review(*, identity: ReviewIdentity, spec: ReviewSpecificatio
     passed=all(f["severity"]=="minor" for f in review["findings"]) and all(
         all(score>=MIN_DIMENSION for score in s["scores"].values()) for s in review["surfaces"])
     return VisualReviewReceipt(identity,spec.digest,_digest(labels),result.provider_ref,result.model,passed,review)
+
+
+
+def plan_visual_batches(identity, spec, captures, references):
+    """Complete Cartesian coverage: every surface against every ref group.
+
+    Never silently omit a reference or a viewport. Partition by byte size
+    and count before any external call. The single-call path remains cheap.
+    """
+    images,labels=_inputs(identity,spec,captures,references,bounded=False)
+    if len(images)<=MAX_IMAGES and sum(len(i.data) for i in images)<=MAX_TOTAL_IMAGE_BYTES:
+        return ((spec,captures,references),),labels
+    # Leave enough room for both worst-case screenshots of a surface.
+    groups=[]
+    current=[]
+    for ref in references:
+        if current and (len(current)>=MAX_IMAGES-len(VIEWPORTS)
+                or sum(len(x.image.data) for x in current)+len(ref.image.data)>MAX_TOTAL_IMAGE_BYTES-len(VIEWPORTS)*MAX_IMAGE_BYTES):
+            groups.append(tuple(current));current=[]
+        current.append(ref)
+    if current or not groups:groups.append(tuple(current))
+    batches=[]
+    by_surface={s.key:tuple(c for c in captures if c.surface_key==s.key) for s in spec.surfaces}
+    for ref_group in groups:
+        chosen=[]
+        total=sum(len(r.image.data) for r in ref_group)
+        count=len(ref_group)
+        def flush():
+            if not chosen:return
+            sub=replace(spec,surfaces=tuple(chosen),references=tuple(r.receipt for r in ref_group))
+            cap=tuple(replace(c,specification_digest=sub.digest) for s in chosen for c in by_surface[s.key])
+            _inputs(identity,sub,cap,ref_group)
+            batches.append((sub,cap,ref_group))
+        for surface in spec.surfaces:
+            cap=by_surface[surface.key]
+            size=sum(len(c.image.data) for c in cap)
+            if chosen and (count+len(cap)>MAX_IMAGES or total+size>MAX_TOTAL_IMAGE_BYTES):
+                flush();chosen=[];total=sum(len(r.image.data) for r in ref_group);count=len(ref_group)
+            chosen.append(surface);total+=size;count+=len(cap)
+        flush()
+    if not 1<=len(batches)<=MAX_REVIEW_BATCHES:
+        raise ReviewBlocked("visual_review_batch_ceiling_exceeded")
+    return tuple(batches),labels
+
+
+def evaluate_complete_visual_review(*,identity,spec,captures,references,execute,authorize,checkpoint,admit_batches):
+    """Evaluate every partition independently; aggregate using minima, not mean."""
+    batches,labels=plan_visual_batches(identity,spec,captures,references)
+    authorize(identity,spec.digest)
+    checkpoint()
+    admit_batches(len(batches))
+    receipts=[]
+    for sub,cap,refs in batches:
+        checkpoint()
+        # Only the original complete spec is the authorization identity.
+        # The verified sub-spec is a deterministic partition, not new scope.
+        receipt=evaluate_visual_review(identity=identity,spec=sub,captures=cap,references=refs,
+            execute=execute,authorize=lambda i,_:authorize(i,spec.digest),checkpoint=checkpoint)
+        if any(r.provider_ref==receipt.provider_ref for r in receipts):
+            raise ReviewBlocked("visual_review_provider_receipt_replayed")
+        receipts.append(receipt)
+    if len(receipts)==1:
+        return receipts[0]
+    entries={}
+    findings={}
+    batch_records=[]
+    for receipt,(sub,_,_) in zip(receipts,batches):
+        batch_records.append({"provider_ref":receipt.provider_ref,"input_digest":receipt.input_digest,
+            "specification_digest":receipt.specification_digest,"passed":receipt.passed,
+            "surface_keys":[s.key for s in sub.surfaces],"reference_sha256":[r.sha256 for r in sub.references]})
+        for row in receipt.review["surfaces"]:
+            key=(row["surface_key"],tuple(row["viewport"]))
+            if key not in entries:
+                entries[key]={**row,"scores":dict(row["scores"])}
+            else:
+                prev=entries[key]
+                # Keep a representative worst observation and each rubric minimum.
+                if min(row["scores"].values())<min(prev["scores"].values()):
+                    prev["observation"]=row["observation"]
+                prev["scores"]={k:min(prev["scores"][k],row["scores"][k]) for k in RUBRIC}
+        for finding in receipt.review["findings"]:
+            findings[_digest(finding)]=finding
+    if len(findings)>64:
+        raise ReviewBlocked("visual_review_aggregate_findings_out_of_bounds")
+    review={"inspection":"complete","surfaces":[entries[(s.key,v)] for s in spec.surfaces for v in VIEWPORTS],
+            "reference_sha256":[r.sha256 for r in spec.references],"findings":list(findings.values())}
+    passed=all(r.passed for r in receipts)
+    return VisualReviewReceipt(identity,spec.digest,_digest(labels),receipts[0].provider_ref,
+        receipts[0].model,passed,review,tuple(batch_records))
 
 
 def build_visual_repair_proposal(receipt: VisualReviewReceipt, spec: ReviewSpecification,
