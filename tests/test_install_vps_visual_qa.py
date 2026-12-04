@@ -79,6 +79,20 @@ class VisualQAInstallerTests(unittest.TestCase):
             inspect.assert_called_once()
             command.assert_not_called()
 
+    def test_listener_startup_race_retries_without_reprovision(self):
+        from urllib.error import HTTPError, URLError
+        from unittest.mock import Mock
+        opener = Mock()
+        denied = HTTPError("http://127.0.0.1:8788", 403, "denied", {}, None)
+        opener.open.side_effect = [URLError("connection refused"), denied, denied, denied]
+        pause = Mock()
+        module.verify_local_denials(opener, clock=lambda: 0, sleep=pause)
+        self.assertEqual(opener.open.call_count, 4)
+        pause.assert_called_once_with(0.5)
+        opener.open.side_effect = HTTPError("http://127.0.0.1:8788", 500, "error", {}, None)
+        with self.assertRaisesRegex(module.Blocked, "unexpected_unauthenticated_status"):
+            module.verify_local_denials(opener, clock=lambda: 0, sleep=pause)
+
     def test_partial_install_stops_instead_of_creating_credentials(self):
         with patch.object(module.os.path, "lexists", side_effect=[True, False, False, False, False, False]), \
              patch.object(module, "command") as command:

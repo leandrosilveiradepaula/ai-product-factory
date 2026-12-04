@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from uuid import UUID
@@ -168,6 +169,27 @@ def archive_members(tf):
     return members
 
 
+def verify_local_denials(opener, *, clock=time.monotonic, sleep=time.sleep):
+    deadline = clock() + 20
+    for route in ("/v1/fixture-lease/issue", "/v1/fixture-lease/revoke",
+                  "/v1/fixture-session/resolve"):
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}" + route,
+                                     data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        while True:
+            try:
+                with opener.open(req, timeout=5):
+                    raise Blocked("unexpected_unauthenticated_acceptance")
+            except urllib.error.HTTPError as exc:
+                if exc.code != 403:
+                    raise Blocked("unexpected_unauthenticated_status") from None
+                break
+            except (urllib.error.URLError, TimeoutError):
+                if clock() >= deadline:
+                    raise Blocked("authority_listener_not_ready") from None
+                sleep(0.5)
+
+
 def inspect_install(config):
     paths = [ROOT, CONF, STATE, *(UNITS / name for name in units(ROOT / SERVICE_REVISION))]
     present = [os.path.lexists(path) for path in paths]
@@ -202,17 +224,7 @@ def inspect_install(config):
         raise Blocked("recovery_timer_not_active")
     # No credential, no authorized job: all three routes must deny.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for route in ("/v1/fixture-lease/issue", "/v1/fixture-lease/revoke",
-                  "/v1/fixture-session/resolve"):
-        req = urllib.request.Request(f"http://127.0.0.1:{PORT}" + route,
-                                     data=b"{}", method="POST",
-                                     headers={"Content-Type": "application/json"})
-        try:
-            with opener.open(req, timeout=5):
-                raise Blocked("unexpected_unauthenticated_acceptance")
-        except urllib.error.HTTPError as exc:
-            if exc.code != 403:
-                raise Blocked("unexpected_unauthenticated_status") from None
+    verify_local_denials(opener)
     counts = {}
     for name, table in (("sessions.sqlite", "qa_sessions"), ("leases.sqlite", "qa_leases")):
         dbpath = STATE / name
