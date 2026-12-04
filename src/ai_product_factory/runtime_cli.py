@@ -155,7 +155,11 @@ def run_recovery_once(max_attempts:int=3)->dict:
               "deferred_to_readiness_gated_dispatch":True}
  specialist_lanes=SupabaseSpecialistLaneQueue().recover_expired(max_attempts)
  change_sets=SupabaseChangeSetStore().recover_expired(max_attempts)
- return {"runs":runs,"journeys_v2":journeys,"decisions":decisions,"descendants":descendants,"terminal_security_repairs":terminal_repairs,"agents":agents,"agent_retry":agent_retry,"specialist_lanes":specialist_lanes,"change_sets":change_sets}
+ result={"runs":runs,"journeys_v2":journeys,"decisions":decisions,"descendants":descendants,"terminal_security_repairs":terminal_repairs,"agents":agents,"agent_retry":agent_retry,"specialist_lanes":specialist_lanes,"change_sets":change_sets}
+ if os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")=="true":
+  from .visual_review_queue import SupabaseVisualReviewQueue
+  result["visual_review_expired_settled"]=SupabaseVisualReviewQueue().recover_expired()
+ return result
 
 def run_product_once(worker_id:str)->dict:
  try:
@@ -896,6 +900,16 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
  base_evidence=_require_current_preview_base(github,pr)
  changed_files=github.get_pull_request_files(item.pr_number)
  applicability=evaluate_preview_applicability(manifest=item.manifest,changed_files=changed_files)
+ from .product_experience import experience_applicability, experience_from_team_plan, validate_objective_browser_report
+ try:
+  team_plan=getattr(item,"experience_team_plan",None)
+  experience=(experience_from_team_plan(team_plan,changed_files) if team_plan is not None
+   else experience_applicability(item.manifest,changed_files))
+ except ValueError as exc:
+  return {"claimed":True,"status":"experience_contract_blocked","run_id":item.run_id,"pr_number":item.pr_number,"reason":str(exc)}
+ if experience.required and not applicability.required:
+  return {"claimed":True,"status":"experience_preview_required","run_id":item.run_id,"pr_number":item.pr_number,"reason":"UI work requires a real Preview; non-UI Preview exception cannot waive visual QA"}
+
  try:_assert_project_followup(item)
  except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
  store=SupabaseDeliveryStore()
@@ -932,6 +946,9 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   project_cfg=resolve_project_vercel_preview_config(repository=item.repository,manifest=item.manifest)
  except ValueError as exc:
   return {"claimed":False,"status":"blocked","run_id":item.run_id,"error":str(exc)}
+ if experience.required and os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")=="true" and project_cfg.mode!="github":
+  return {"claimed":True,"status":"experience_visual_preview_reuse_required","run_id":item.run_id,
+   "candidate_commit":item.candidate_commit,"release_authorized":False}
  readiness=verified_preview_readiness(project_cfg.mode)
  if not readiness.ready:return {"claimed":False,"status":"blocked","run_id":item.run_id,"missing":list(readiness.missing),"preview_mode":project_cfg.mode}
  wait=_external_backend_preview_wait(item)
@@ -979,7 +996,7 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
      or "\n" in expected_text or "\r" in expected_text):
   raise RuntimeError("preview requires a bounded first-party application marker")
  browser=CommandBrowserEvidenceAdapter(CommandBrowserEvidenceConfig.from_env(),
-  expected_text=expected_text.strip())
+  expected_text=expected_text.strip(),**({"experience_required":True} if experience.required else {}))
  request=DeploymentRequest(item.project_key,ReleaseEnvironment.PREVIEW,item.candidate_commit,EvidenceBundle(item.candidate_commit,item.candidate_commit,"success",metadata={"quality_gate_passed":True,"source":"durable_quality_gate"}))
  try:
   try:_assert_project_followup(item)
@@ -1060,6 +1077,67 @@ def run_preview_once(*,expected_run_id:str|None=None,expected_candidate_sha:str|
   run_id=item.run_id,evidence_type="browser_evidence",status="passed",evidence_ref=verified.deployment.deployment_ref,
   metadata={"candidate_commit":item.candidate_commit}
  )
+ if experience.required:
+  report=verified.browser_evidence.experience_report
+  ok,reason=validate_objective_browser_report(report)
+  if not ok:
+   store.record_audit_event(run_id=item.run_id,event_type="preview.experience_blocked",actor_ref="preview-followup",
+    payload={"candidate_commit":item.candidate_commit,"contract_digest":experience.contract_digest,"reason":reason})
+   return {"claimed":True,"status":"experience_browser_blocked","run_id":item.run_id,"pr_number":item.pr_number,"reason":reason}
+  payload={"candidate_commit":item.candidate_commit,"contract_digest":experience.contract_digest,
+   "deployment_ref":verified.deployment.deployment_ref,"report":report}
+  store.record_evaluation(run_id=item.run_id,eval_type="experience_browser",status="success",
+   baseline_ref=item.candidate_commit,result=payload)
+  trace.record_delivery_evidence(run_id=item.run_id,evidence_type="experience_browser",status="passed",
+   evidence_ref=verified.deployment.deployment_ref,metadata=payload)
+  # The new lane is deliberately inert until its SQL, trusted fixture
+  # authorization and runtime activation are reviewed. Existing UI gates
+  # remain fail-closed even if the optional runtime is not configured.
+  if os.getenv("FACTORY_VISUAL_REVIEW_QUEUE_ENABLED")!="true":
+   return {"claimed":True,"status":"experience_visual_review_pending","run_id":item.run_id,
+    "pr_number":item.pr_number,"candidate_commit":item.candidate_commit,
+    "reason":"objective_browser_checks_passed_visual_review_pending"}
+  from .experience_visual_review import ReviewIdentity, ReviewBlocked
+  from .visual_review_queue import SupabaseVisualReviewQueue,VisualJob
+  from .visual_review_runtime import run_configured_visual_review
+  try:
+   identity=ReviewIdentity(item.project_id,item.request_id,item.run_id,item.change_set_id,
+    item.candidate_commit,experience.contract_digest,verified.deployment.deployment_ref,item.execution_generation)
+   visual_queue=SupabaseVisualReviewQueue()
+   admission=visual_queue.enqueue(identity,verified.deployment.preview_url)
+   if admission["status"]=="queued" or admission["status"]=="claimed":
+    # Exact deployment, durable attempt and separate fixture permission are
+    # mandatory. No configured fixture means no credential read/model call.
+    def verify_visual_candidate():
+     current=github.get_pull_request(item.pr_number)
+     if (getattr(current,"merged",False) or getattr(current,"state","open")!="open"
+         or current.head_sha!=item.candidate_commit or current.head_ref!=item.branch):
+      raise ReviewBlocked("visual_review_candidate_changed")
+     _assert_project_followup(item)
+    visual_result=run_configured_visual_review(VisualJob.from_response(admission),visual_queue,
+      verify_candidate=verify_visual_candidate)
+    if visual_result.get("status")=="passed":
+     admission=visual_queue.enqueue(identity,verified.deployment.preview_url)
+    else:
+     return {"claimed":True,"status":"experience_"+str(visual_result.get("status") or "visual_review_pending"),
+      "run_id":item.run_id,"candidate_commit":item.candidate_commit,"pr_number":item.pr_number,
+      "visual_review_job_id":admission["job_id"],"release_authorized":False}
+   if admission["status"]!="passed":
+    return {"claimed":True,"status":"experience_visual_"+admission["status"],"run_id":item.run_id,
+     "candidate_commit":item.candidate_commit,"pr_number":item.pr_number,"visual_review_job_id":admission["job_id"],
+     "release_authorized":False}
+   # Release remains a separate policy decision and human merge. Recheck
+   # live PR identity after potentially lengthy visual review.
+   refreshed_pr=github.get_pull_request(item.pr_number)
+   if (getattr(refreshed_pr,"merged",False) or getattr(refreshed_pr,"state","open")!="open"
+       or refreshed_pr.head_sha!=item.candidate_commit):
+    raise ReviewBlocked("visual_review_candidate_changed")
+   _require_current_preview_base(github,refreshed_pr)
+   _assert_project_followup(item)
+  except ProjectFollowupPaused as exc:return _project_followup_waiting(item,exc)
+  except (ReviewBlocked,RuntimeError,ValueError,PermissionError):
+   return {"claimed":True,"status":"experience_visual_gate_blocked","run_id":item.run_id,
+    "candidate_commit":item.candidate_commit,"pr_number":item.pr_number,"release_authorized":False}
  if late is not None:
   store.record_audit_event(run_id=item.run_id,event_type="release.policy.late_evidence_reassessment",
    payload=late.audit_payload(),actor_ref="preview-followup")

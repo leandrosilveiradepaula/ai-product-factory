@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { collectExperienceReport } from "./product_experience_browser.mjs";
 import matcher from "./preview_text_match.cjs";
 import identity from "./preview_application_identity.cjs";
 import {firstPartyPreviewHeaders} from "./preview_first_party_headers.mjs";
@@ -11,6 +12,8 @@ const expectedText = (process.env.FACTORY_PREVIEW_EXPECTED_TEXT || "").trim();
 const expectedTitle = (process.env.FACTORY_PREVIEW_EXPECTED_TITLE || "").trim();
 const trustedOidcToken = (process.env.FACTORY_VERCEL_TRUSTED_OIDC_TOKEN || "").trim();
 const browserExecutablePath = (process.env.FACTORY_BROWSER_EXECUTABLE_PATH || "").trim();
+const experienceRequired = process.env.FACTORY_EXPERIENCE_REQUIRED === "true";
+let experienceReport = null;
 const checks = [];
 const errors = [];
 const consoleErrors = [];
@@ -32,7 +35,7 @@ function safeResourcePath(rawUrl) {
 
 
 function emit(status, detail = null) {
-  process.stdout.write(JSON.stringify({ status, checks, detail, observed }));
+  process.stdout.write(JSON.stringify({ status, checks, detail, observed, ...(experienceRequired ? { experience_report: experienceReport } : {}) }));
 }
 
 if (!previewUrl || !/^https:\/\//.test(previewUrl)) {
@@ -126,6 +129,11 @@ try {
   if (identityFailure) throw new Error(identityFailure);
   checks.push("expected_text");
 
+  // Read-only QA on the real same-origin page; no app credentials or screenshot
+  // bytes leave this process. A screenshot digest is not aesthetic approval.
+  if (experienceRequired) {
+    experienceReport = await collectExperienceReport(page, previewOrigin);
+  }
   for(const entry of consoleErrors){
     if(!isCorrelatedVercelPingConsoleError({
       ...entry,previewOrigin,ignoredPingUrls:ignoredTelemetryPings,

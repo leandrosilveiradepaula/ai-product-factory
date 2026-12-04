@@ -784,7 +784,7 @@ class ProductStagePersistenceMigrationTests(unittest.TestCase):
                 self.calls.append(request)
                 return ModelResult(ModelRole.PRIMARY,json.dumps({
                     "tasks":[{"task_key":"fix-ux","scope_keys":["src/app/ux.tsx"],
-                              "required_capabilities":["implementation"],"depends_on":[]}],
+                              "required_capabilities":["implementation"],"depends_on":[],"acceptance_criteria":["Preserve workflow semantics"]}],
                     "decisions_needed":[]}))
         provider=PlanningProvider()
         handler=ProductStageExecutor(ModelExecutor(primary=provider))

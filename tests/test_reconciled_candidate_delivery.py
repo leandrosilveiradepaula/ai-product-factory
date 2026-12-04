@@ -101,6 +101,8 @@ class CandidateReceiptTests(unittest.TestCase):
             Response([{"metadata":{"pr":180,"head_sha":"old"}}]),
             Response(receipt()),
             Response([{"status":"success","baseline_ref":"new","result":{"passed":True}}]),
+            Response([{"id":"cs","project_id":"p","team_plan_id":"tp","release_run_id":"r","candidate_commit":"new"}]),
+            Response([{"id":"tp","project_id":"p","plan":{"task_assignments":[]}}]),
         ]
         with patch("urllib.request.urlopen",side_effect=rows):
             obj=SupabasePreviewFollowupQueue(url="https://x.supabase.co",secret_key="sb_secret_x")

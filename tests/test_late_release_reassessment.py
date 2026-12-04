@@ -67,10 +67,11 @@ def fixture():
               "binding":binding,"binding_version":2,"source_commit":SOURCE,"candidate_commit":SHA,
               "preview_merge_sha":None,"production_release_sha":None}],
         "factory_change_sets":[{"id":CID,"project_id":PID,"journey_id":JID,"root_task_id":TID,"release_run_id":RID,
-              "status":"ci_pending","candidate_commit":SHA,"integration_branch":BRANCH,
+              "status":"ci_pending","candidate_commit":SHA,"integration_branch":BRANCH,"team_plan_id":REQ,
               "lease_owner":None,"lease_expires_at":None,"metadata":{
                  "integration_release_request":{"branch":BRANCH,"candidate_commit":SHA,"pr_number":11},
                  "integration_epoch_receipt":{"project_id":PID,"generation":1,"candidate_commit":SHA}}}],
+        "factory_execution_team_plans":[{"id":REQ,"project_id":PID,"plan":{"task_assignments":[]}}],
         "factory_human_gates":[],
         "factory_evaluations":[{"status":"success","baseline_ref":URL,"created_at":"2026-12-01T11:59:00Z",
              "result":{"candidate_commit":SHA,"preview_url":URL}}],
