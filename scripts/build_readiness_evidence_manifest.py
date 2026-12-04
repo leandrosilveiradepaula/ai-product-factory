@@ -208,19 +208,28 @@ def build_verified_baseline(*, repository: str, sha: str, github_get,
                             reason="independent isolated code rollback and human gate reverified",
                             evidence=list(rollback_proof.evidence))
     security_proof = None
+    security_blocker = None
     if verify_secrets_dependencies:
         try:
             security_proof = verify_existing_secrets_dependencies(
                 repository=repository, assessed_commit=sha, github_get=github_get,
             )
-        except (SecurityEvidenceBlocked, ValueError, RuntimeError, OSError,
-                KeyError, TypeError, UnicodeError):
-            security_proof = None
+        except SecurityEvidenceBlocked as exc:
+            code = str(exc)
+            security_blocker = (code if re.fullmatch(r"(?:security|credential_exposure)_[a-z0-9_]{1,96}", code)
+                                else "security_evidence_source_unavailable")
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError, UnicodeError):
+            security_blocker = "security_evidence_source_unavailable"
         if security_proof is not None:
             entry = manifest["criteria"]["security"]["secrets_dependencies"]
             entry.update(status="passed", verification_state=security_proof.verification_state,
                          reason="independent full-tree Gitleaks and production dependency audit reverified",
                          evidence=list(security_proof.evidence))
+        elif security_blocker is not None:
+            manifest["criteria"]["security"]["secrets_dependencies"].update(
+                status="missing",
+                reason="independent scanner evidence blocked: " + security_blocker,
+            )
     regression_proof = None
     regression_blocker = None
     if verify_regression_gates:
@@ -720,6 +729,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verify-independent-b2-security", action="store_true")
     parser.add_argument("--reuse-historical-authenticated-console-evidence", action="store_true")
     args = parser.parse_args(argv)
+    from ai_product_factory.product_readiness_certification import require_first_observer_attempt
+    require_first_observer_attempt(os.environ)
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if (not args.event_path.is_file()
             or not 0 < args.event_path.stat().st_size <= MAX_EVENT_BYTES):

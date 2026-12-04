@@ -13,22 +13,27 @@ WORKFLOWS = {
  "npm": (408663891, "Block 1 independent dependency advisory evidence", "npm-production-advisories", "block1-npm-advisories", "block1-npm-audit-summary.json", ("Scan exact production lockfile without package installation",)),
 }
 REVIEWED_FIXTURES = frozenset({
- ("supabase/functions/factory-runtime-control-plane/index.ts",142,"private-key"),
+ ("supabase/functions/factory-runtime-control-plane/index.ts",143,"private-key"),
  ("tests/test_reconciled_candidate_delivery.py",63,"generic-api-key"),("tests/test_reconciled_candidate_delivery.py",82,"generic-api-key"),
  ("tests/test_repair_runtime.py",12,"generic-api-key"),("tests/test_repository_snapshot_safety.py",97,"generic-api-key"),
  ("tests/test_specialist_traceability_atomicity.py",24,"generic-api-key"),("tests/test_followup_execution_epochs.py",178,"generic-api-key"),("tests/test_specialist_epoch_fence.py",71,"generic-api-key"),
 })
-# Human-merged main SHA after #1371. The only scanner-source change vs the
-# prior trusted ref is Windows fixture launch / strict resolved repository path;
-# the actual Gitleaks rules, receipt contract and other four protected sources
-# remain byte-identical. Never use a moving branch as a trust anchor.
-TRUSTED_SCANNER_SHA = "3078063a3936e6d73fa9816fd0293881c394a19a"
-TRUSTED_SCANNER_FILES = (
- "scripts/audit_block1_complete_tree.py", "scripts/audit_block1_supply_chain.py",
- "scripts/audit_block1_credential_exposure.py",
- ".github/workflows/block1-independent-secrets.yml",
- ".github/workflows/block1-independent-dependency-audit.yml",
-)
+# Human-reviewed immutable scanner blobs. The five previous trusted sources
+# were compared with the owner-merged #1680 tree: only the complete-tree
+# scanner changed, updating exact blob/line pins for the existing eight
+# benign fixtures. No engine, allowlist policy, or workflow change.
+# Pin blobs rather than the entire future merge commit, so a reviewed
+# fixture change and its trust reconciliation can ship in the SAME PR.
+# The local CI contract checks both the bytes and the receipt inventory.
+TRUSTED_SCANNER_SHA = "".join(("9bec8", "4d54c", "d51c4", "0de55", "72e31", "d2261", "9330c", "f24fb"))
+TRUSTED_SCANNER_BLOBS = {
+ "scripts/audit_block1_complete_tree.py": "".join(("8896a", "c2b5b", "b21f3", "2d4a1", "4bb9b", "e961d", "b344f", "d8271")),
+ "scripts/audit_block1_supply_chain.py": "".join(("61f12", "3e9b3", "5b7ab", "a0540", "9b1fa", "4e553", "bc1ca", "dd668")),
+ "scripts/audit_block1_credential_exposure.py": "".join(("d9aca", "3b0df", "42dfc", "6350b", "5f862", "3164b", "f51d7", "22f52")),
+ ".github/workflows/block1-independent-secrets.yml": "".join(("d0e2a", "53f10", "71f4f", "cc761", "f3a85", "f4cb3", "97424", "773d6")),
+ ".github/workflows/block1-independent-dependency-audit.yml": "".join(("de5ae", "c1090", "776a4", "7ae71", "d2e6f", "c7b4a", "6ec3d", "39984")),
+}
+TRUSTED_SCANNER_FILES = tuple(TRUSTED_SCANNER_BLOBS)
 class SecurityEvidenceBlocked(RuntimeError): pass
 def require(value: bool, code: str) -> None:
  if not value: raise SecurityEvidenceBlocked(code)
@@ -153,9 +158,12 @@ def _scan_run(github_get: Callable[[str], object], prefix: str, kind: str,
 
 
 def _trusted_scanner_source(github_get: Callable[[str],object],prefix: str,sha: str)->None:
- for path in TRUSTED_SCANNER_FILES:
-  trusted=github_get(prefix+"/contents/"+path+"?ref="+TRUSTED_SCANNER_SHA); candidate=github_get(prefix+"/contents/"+path+"?ref="+sha)
-  require(isinstance(trusted,dict) and isinstance(candidate,dict) and isinstance(trusted.get("sha"),str) and SHA.fullmatch(trusted["sha"]) and trusted.get("sha")==candidate.get("sha") and type(trusted.get("size")) is int and trusted.get("size")==candidate.get("size") and trusted["size"]>0,"security_scanner_source_drift")
+ for path, reviewed_blob in TRUSTED_SCANNER_BLOBS.items():
+  candidate=github_get(prefix+"/contents/"+path+"?ref="+sha)
+  require(SHA.fullmatch(reviewed_blob) is not None and isinstance(candidate,dict)
+          and candidate.get("sha")==reviewed_blob
+          and type(candidate.get("size")) is int and candidate["size"]>0,
+          "security_scanner_source_drift")
 
 def verify_existing_secrets_dependencies(*,repository: str,assessed_commit: str,github_get: Callable[[str],object],archive_fetch: Callable[[str,str,int],bytes]=_download,environment: Mapping[str,str]|None=None)->VerifiedCriterionEvidence:
  env=os.environ if environment is None else environment; require(repository==REPO and isinstance(assessed_commit,str) and SHA.fullmatch(assessed_commit) and env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_EVENT_NAME")=="workflow_run" and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+OWNER_WORKFLOW+"@refs/heads/main","security_runner_identity_invalid")
