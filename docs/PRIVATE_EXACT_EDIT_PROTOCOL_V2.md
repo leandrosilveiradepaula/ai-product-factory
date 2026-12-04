@@ -1,0 +1,18 @@
+# Private model exact edit protocol V2 (incident #1666 follow-up)
+
+## Real failure
+
+Main and VPS were both on `3436820644a3a4ebed2c590e5f99493fd87f06ea`. The assisted, source-reviewed continuation of Studio produced six new work units and 14 acceptance criteria in journey `793436a9-a2ad-4040-b2f1-b3a89963cc9c`. Native Direct claimed first work unit `fbb33784-c6f7-46dc-9aa6-199b24a0e37c`, run `b1f27812-e3e7-474d-a518-1b65de54c14a`. Receipts 428 and 429 recorded respectively 19,508 and 17,937 input tokens, just 58 and 47 output tokens, zero cost, no output cap/truncation. The second response ultimately failed `ValueError: invalid implementation file change` (the materializer received a non-object). Rejected raw responses were not retained; do not claim exact returned values or the model's internal context limit. No output commit exists. This is not stale VPS or a false Console status.
+
+The existing private transport sends schema instructions as ordinary Chat Completions text, not server-enforced Structured Outputs. A large nested object is not a reliable contract for this model. The candidate switches only the verified, metered zero-price V2 Direct partition lane to a smaller exact-file protocol:
+- Flat five-field response with path, base, status, content/edits, note. Numeric offsets in the full exact source view are translated to the established content-bound range materializer; no fuzzy patching, full replacement of existing files, unapproved path or stale base.
+- The model sees the complete current target, unchanged governance, immutable request, acceptance criteria, human decisions and constraints. Other files are bounded read-only excerpts with explicit full/excerpt/omitted inventory; staged interfaces first. No durable packet mutation or inference of absence.
+- The provider avoids double-encoding this recognized JSON context, preserving all other callers' contract. No provider switch, endpoint/secret/auth changes, pricing changes, new model or increased budget.
+- A missing/invalid edit payload can request one fresh bounded response; wrong path/base, unknown fields, out-of-range edits, secrets and mixed edit/blocker states fail closed. Existing materialization and branch/epoch/CI/QA/Preview/human release checks remain authoritative. Never accept a null change as completion.
+
+## Acceptance and rollout
+
+Offline tests prove the protocol, not the model's actual coding capability. After human merge and exact main CI, update the real VPS worker; verify installed SHA and receipt before any authorized single-run recovery. Do not launch another synthetic test or repeatedly requeue a blocked run. A real correct commit with independent tests on the original first unit is the next evidence. If the compact protocol still returns no valid implementation, classify the free provider as unqualified for this work; require a capable authorized execution route or clearly recorded assisted development. Do not advertise 19/19 autonomy based on isolated tests. CRM stays paused. No production merge, DB schema change, paid model or permission expansion.
+
+
+The exact incident recovery is versioned in `scripts/requeue_dark_private_exact_edit_v2_once.sql`. Its predicates were rehearsed in a READ ONLY transaction against the actual blocked run. This is NOT a migration and was not applied. Run once only after actual human approval and worker SHA verification; supply the two SET LOCAL values inside the transaction. Verify all Git refs immediately before execution. Preserve previous attempts/usage and packet, audit old blocker, requeue only this first unit; no replan. Never auto-retry on another model contract failure.
