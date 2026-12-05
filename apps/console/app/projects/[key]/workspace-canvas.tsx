@@ -27,7 +27,7 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
    </fieldset>
   </div>
   {mode==="canvas"?<>
-   <div className="canvasToolbar"><span>{visible.length} tarefa{visible.length===1?"":"s"} visível{visible.length===1?"":"is"}</span><div><button type="button" onClick={()=>setZoom(value=>Math.max(.8,Number((value-.1).toFixed(1))))}>−<span className="visuallyHiddenStatus"> Reduzir zoom</span></button><output aria-live="polite">{Math.round(zoom*100)}%</output><button type="button" onClick={()=>setZoom(value=>Math.min(1.2,Number((value+.1).toFixed(1))))}>+<span className="visuallyHiddenStatus"> Aumentar zoom</span></button></div></div>
+   <div className="canvasToolbar"><span>{visible.length} tarefa{visible.length===1?"":"s"} visível{visible.length===1?"":"is"}</span><div><button type="button" onClick={()=>setZoom(value=>Math.max(.8,Number((value-.1).toFixed(1))))}>Reduzir</button><output aria-live="polite">{Math.round(zoom*100)}%</output><button type="button" onClick={()=>setZoom(value=>Math.min(1.2,Number((value+.1).toFixed(1))))}>Ampliar</button></div></div>
    <div className="canvasViewport">
     <div className="taskCanvas" style={zoom===1?undefined:{transform:`scale(${zoom})`}}>{visible.length?visible.map((task,index)=><button type="button" className={selected===task.id?"canvasTask selected":"canvasTask"} key={task.id} onClick={()=>setSelected(task.id)} aria-pressed={selected===task.id}><span className="canvasTaskIndex">{String(index+1).padStart(2,"0")}</span><strong>{task.title}</strong><span>{task.externalKey||task.id.slice(0,8)}</span><StatusPill status={task.status}/></button>):<p className="canvasEmpty">Nenhuma tarefa corresponde ao filtro.</p>}</div>
    </div>

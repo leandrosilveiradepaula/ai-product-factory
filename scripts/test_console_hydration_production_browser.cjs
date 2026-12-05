@@ -1026,10 +1026,6 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
           const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
           return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
         },tags);
-        if(evidenceAudit.incomplete.length)console.error("Nonempty evidence axe detail",JSON.stringify(await page.evaluate(async(tags)=>{
-          const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
-          return report.incomplete.map(rule=>({id:rule.id,nodes:rule.nodes.map(node=>({target:node.target,summary:node.failureSummary}))}));
-        },tags)));
         assert.deepEqual(evidenceAudit,{violations:[],incomplete:[]},"Nonempty evidence at "+width+"px");
       }
     }finally{fixturePendingWork=false;}
