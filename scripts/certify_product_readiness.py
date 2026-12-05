@@ -153,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-verified-baseline", action="store_true",
                         help="only accept the independently verified conservative CI envelope")
     args = parser.parse_args(argv)
+    from ai_product_factory.product_readiness_certification import require_first_observer_attempt
+    require_first_observer_attempt(os.environ)
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
         raise SystemExit("GITHUB_TOKEN is required for exact-SHA GitHub evidence")

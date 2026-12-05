@@ -24,6 +24,19 @@ class CertificationEvidenceError(RuntimeError):
     """The source snapshot cannot support a durable assessment."""
 
 
+def require_first_observer_attempt(environment) -> None:
+    """Reject unsupported observer retries before collecting a false partial score.
+
+    Source verifiers intentionally require the first trusted workflow_run
+    attempt. Recovery is a fresh independently admitted scheduler/CI event,
+    not a second attempt inheriting the failed observer's evidence.
+    """
+    if (environment.get("GITHUB_ACTIONS") == "true"
+            and environment.get("GITHUB_EVENT_NAME") == "workflow_run"
+            and environment.get("GITHUB_RUN_ATTEMPT") != "1"):
+        raise CertificationEvidenceError("certification_observer_retry_requires_new_source_event")
+
+
 def canonical_evidence_digest(value: object) -> str:
     """Stable request identity; rejects lossy/non-JSON input before a write."""
     try:

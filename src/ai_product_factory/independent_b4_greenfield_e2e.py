@@ -81,6 +81,10 @@ def _b4_best_reason(reasons: list[str]) -> str:
     for code in reasons:
         if code.startswith("b4_cross_repo_"):
             return code
+    # A later, exact browser ancestry failure is more actionable than a
+    # retired or otherwise incomplete project's early integration receipt.
+    if "b4_browser_verifier_commit_not_ancestor" in reasons:
+        return "b4_browser_verifier_commit_not_ancestor"
     for code in reasons:
         if code not in (
             "b4_real_change_set_e2e_missing_or_ambiguous",
@@ -192,12 +196,23 @@ def _validate_source_run(*, github_get, factory: str, assessed_commit: str,
     # factory workflow commit. A different root, reset or unrelated branch
     # cannot reuse it.
     if source_commit != assessed_commit:
+        # This comparison proves ancestry, not that changed runtime files
+        # are equivalent. The historical witness is independently verified
+        # above; the product-side non-runtime comparison remains separately
+        # strict. Limit returned commits, not the age of a legitimate proof.
         comparison = _gh(github_get, "/repos/" + factory + "/compare/"
-                         + source_commit + "..." + assessed_commit)
+                         + source_commit + "..." + assessed_commit + "?per_page=1")
+        base = comparison.get("base_commit")
+        merge_base = comparison.get("merge_base_commit")
+        ahead = comparison.get("ahead_by")
         require(comparison.get("status") == "ahead"
-                and comparison.get("behind_by") == 0
-                and type(comparison.get("ahead_by")) is int
-                and 1 <= comparison["ahead_by"] <= 300,
+                and type(comparison.get("behind_by")) is int
+                and comparison["behind_by"] == 0
+                and type(ahead) is int and ahead >= 1
+                and type(comparison.get("total_commits")) is int
+                and comparison["total_commits"] == ahead
+                and isinstance(base, dict) and base.get("sha") == source_commit
+                and isinstance(merge_base, dict) and merge_base.get("sha") == source_commit,
                 "b4_browser_verifier_commit_not_ancestor")
 
 

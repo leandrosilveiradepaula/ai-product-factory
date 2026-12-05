@@ -99,8 +99,9 @@ class Fixture:
                     "head_sha":BROWSER_SHA,"status":"completed","conclusion":"success",
                     "steps":[{"name":"Verify exact protected Preview","conclusion":"success"}]}],
             },
-            "/repos/"+FACTORY+"/compare/"+BROWSER_SHA+"..."+SHA:{
-                "status":"ahead","behind_by":0,"ahead_by":3,
+            "/repos/"+FACTORY+"/compare/"+BROWSER_SHA+"..."+SHA+"?per_page=1":{
+                "status":"ahead","behind_by":0,"ahead_by":3,"total_commits":3,
+                "base_commit":{"sha":BROWSER_SHA},"merge_base_commit":{"sha":BROWSER_SHA},
             },
         }
 
@@ -138,6 +139,36 @@ class IndependentB4E2E(unittest.TestCase):
         self.assertEqual((receipt["writes"],receipt["paid_calls"]),(0,0))
         self.assertTrue(all(SHA in x for x in criterion.evidence))
         self.assertNotIn("email",str(receipt).lower())
+
+    def test_real_ancestry_is_not_invalidated_by_commit_count(self):
+        endpoint="/repos/"+FACTORY+"/compare/"+BROWSER_SHA+"..."+SHA+"?per_page=1"
+        for count in (304, 10000):
+            f=Fixture()
+            f.gh[endpoint].update(ahead_by=count,total_commits=count)
+            self.assertEqual(f.verify().source_factory_sha,BROWSER_SHA)
+        # Never turn the age fix into relaxed ancestry or count validation.
+        for change in (
+            {"merge_base_commit":{"sha":"f"*40}},
+            {"base_commit":{"sha":"f"*40}},
+            {"behind_by":1},
+            {"behind_by":False},
+            {"status":"diverged"},
+            {"ahead_by":True},
+            {"total_commits":2},
+            {"merge_base_commit":None},
+        ):
+            f=Fixture()
+            f.gh[endpoint].update(**change)
+            with self.subTest(change=change), self.assertRaisesRegex(
+                    B4GreenfieldE2EBlocked,"b4_browser_verifier_commit_not_ancestor"):
+                f.verify()
+
+    def test_retired_early_failure_cannot_hide_browser_ancestry_diagnostic(self):
+        from ai_product_factory.independent_b4_greenfield_e2e import _b4_best_reason
+        self.assertEqual(_b4_best_reason([
+            "b4_multiwave_release_receipt_inconsistent",
+            "b4_browser_verifier_commit_not_ancestor"]),
+            "b4_browser_verifier_commit_not_ancestor")
 
     def test_missing_and_ambiguous_greenfields_fail_closed(self):
         f=Fixture()
@@ -190,7 +221,7 @@ class IndependentB4E2E(unittest.TestCase):
                 conclusion="failure"),
             lambda f:f.gh["/repos/"+FACTORY+"/actions/runs/98765432/jobs?per_page=100"][
                 "jobs"][0]["steps"][0].update(conclusion="skipped"),
-            lambda f:f.gh["/repos/"+FACTORY+"/compare/"+BROWSER_SHA+"..."+SHA].update(
+            lambda f:f.gh["/repos/"+FACTORY+"/compare/"+BROWSER_SHA+"..."+SHA+"?per_page=1"].update(
                 behind_by=1),
         ]:
             with self.subTest(mutation=mutation):
