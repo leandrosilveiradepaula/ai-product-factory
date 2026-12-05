@@ -6,6 +6,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import type {ReactNode} from "react";
 import {signOutAction} from "./auth-actions";
 import {ConsoleNav} from "./nav";
+import {ThemeToggle} from "./theme-toggle";
 
 type RouteContext={area:string;screen:string;purpose:string;advanced?:boolean};
 function routeContext(pathname:string):RouteContext{
@@ -144,6 +145,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
    <header className={attentionLoading||attentionUnavailable||(attention&&attention.count>0)?"topbar hasAttention":"topbar"}>
     <div className="topbarTrail"><span>{context.area}</span><b>/</b><strong>{context.screen}</strong></div>
     <div className="topbarMeta">
+     <ThemeToggle/>
      {attentionLoading?<span className="topbarAttention loading" role="status" aria-live="polite">Carregando aprovações…</span>
       :attentionUnavailable?<div className="topbarAttentionRecovery">
        <Link href="/gates" className="topbarAttention active" role="status">Aprovações indisponíveis</Link>
