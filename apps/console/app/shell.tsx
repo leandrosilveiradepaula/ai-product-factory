@@ -14,9 +14,9 @@ function routeContext(pathname:string):RouteContext{
  if(pathname.startsWith("/projects/new"))return{area:"Projetos",screen:"Novo projeto",purpose:"Use para criar um produto novo ou importar um projeto que já está em andamento."};
  if(/^\/projects\/[^/]+/.test(pathname))return{area:"Projetos",screen:"Detalhes do projeto",purpose:"Esta é a tela principal de acompanhamento de um projeto. Veja a etapa atual e a próxima ação."};
  if(pathname==="/projects")return{area:"Projetos",screen:"Portfólio",purpose:"Use para escolher qual projeto acompanhar ou para iniciar um novo projeto."};
- if(pathname.startsWith("/gates"))return{area:"Operação",screen:"Aprovações humanas",purpose:"Caixa de entrada das decisões que realmente precisam de você. Se estiver vazia, não há ação humana pendente."};
+ if(pathname.startsWith("/gates"))return{area:"Decisões",screen:"Aprovações humanas",purpose:"Caixa de entrada das decisões que realmente precisam de você. Se estiver vazia, não há ação humana pendente."};
  if(pathname.startsWith("/runs"))return{area:"Diagnóstico",screen:"Execuções",purpose:"Tela avançada para inspecionar como uma tarefa foi executada. Não é uma etapa obrigatória do fluxo.",advanced:true};
- if(pathname.startsWith("/queue"))return{area:"Diagnóstico",screen:"Fila de trabalho",purpose:"Tela avançada para observar backlog, despacho e trabalhos em execução. A Factory gerencia esta fila automaticamente.",advanced:true};
+ if(pathname.startsWith("/queue"))return{area:"Execução",screen:"Central de execução",purpose:"Acompanhe a fila, trabalhos reais e bloqueios sem confundir um pedido registrado com execução observada."};
  if(pathname.startsWith("/agents"))return{area:"Diagnóstico",screen:"Agentes da Factory",purpose:"Tela avançada para entender quais especialistas existem, sua capacidade e quais trabalhos estão executando.",advanced:true};
  if(pathname.startsWith("/orchestration"))return{area:"Diagnóstico",screen:"Orquestração",purpose:"Tela avançada do motor da Factory: prioridades, incidentes, reparos e prontidão de liberação.",advanced:true};
  if(pathname.startsWith("/evals"))return{area:"Qualidade",screen:"Avaliações e testes",purpose:"Evidências automáticas de qualidade. Normalmente você consulta esta tela para diagnóstico ou validação de um candidato.",advanced:true};
@@ -32,6 +32,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
  const router=useRouter();
  const authOnly=pathname==="/login"||pathname==="/unauthorized";
  const context=routeContext(pathname);
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
  const [attention,setAttention]=useState<{count:number;pendingHumanGateCount:number;pendingIntegrationActionCount:number;projects:string[]}|null>(null);
  const [attentionUnavailable,setAttentionUnavailable]=useState(false);
  const [attentionLoading,setAttentionLoading]=useState(true);
@@ -46,6 +47,14 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
   window.addEventListener("offline",handleOffline);
   return()=>window.removeEventListener("offline",handleOffline);
  },[]);
+ useEffect(()=>{
+  try{setSidebarCollapsed(window.localStorage.getItem("factory.sidebar.collapsed")==="true");}catch{}
+ },[]);
+ const toggleSidebar=()=>setSidebarCollapsed(value=>{
+  const next=!value;
+  try{window.localStorage.setItem("factory.sidebar.collapsed",String(next));}catch{}
+  return next;
+ });
  const rememberNavigation=useCallback((href:string)=>{
   if(navigator.onLine)return false;
   pendingTransportRoute.current=href;
@@ -112,6 +121,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
   </div>;
  }
  return <div className="consoleShell">
+  <input className="sidebarToggle" type="checkbox" checked={sidebarCollapsed} onChange={toggleSidebar} aria-hidden="true" tabIndex={-1}/>
   <Link href="#main-content" className="skipToMain">Pular para o conteúdo principal</Link>
   <aside className="sidebar">
    <div className="brandRow">
@@ -119,6 +129,9 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
      <img className="brandMark" src="/ai-product-factory-logo.png" alt=""/>
      <div className="brandText"><strong>AI Product Factory</strong><span>PAINEL DE CONTROLE</span></div>
     </Link>
+    <button type="button" className="collapseButton" onClick={toggleSidebar} aria-label={sidebarCollapsed?"Expandir navegação":"Recolher navegação"} title={sidebarCollapsed?"Expandir navegação":"Recolher navegação"}>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </button>
    </div>
    <div className="workspacePicker"><svg className="workspaceGlyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/></svg><span>Infodive</span></div>
    <div className="desktopSidebarContent">
@@ -139,6 +152,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
   <nav className="mobileQuickNav" aria-label="Navegação rápida">
    <Link href="/" prefetch={false} onNavigate={event=>{if(rememberNavigation("/"))event.preventDefault();}} aria-current={pathname==="/"?"page":undefined} className={pathname==="/"?"mobileQuickLink active":"mobileQuickLink"}><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></svg>Início</Link>
    <Link href="/projects" prefetch={false} onNavigate={event=>{if(rememberNavigation("/projects"))event.preventDefault();}} aria-current={pathname.startsWith("/projects")?"page":undefined} className={pathname.startsWith("/projects")?"mobileQuickLink active":"mobileQuickLink"}><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 9h8M8 13h8M8 17h6"/></svg>Projetos</Link>
+   <Link href="/queue" prefetch={false} onNavigate={event=>{if(rememberNavigation("/queue"))event.preventDefault();}} aria-current={pathname.startsWith("/queue")?"page":undefined} className={pathname.startsWith("/queue")?"mobileQuickLink active":"mobileQuickLink"}><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6.5h14M6 12h14M6 17.5h14"/><circle cx="3.5" cy="6.5" r=".7" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r=".7" fill="currentColor" stroke="none"/><circle cx="3.5" cy="17.5" r=".7" fill="currentColor" stroke="none"/></svg>Execução</Link>
    <Link href="/gates" prefetch={false} onNavigate={event=>{if(rememberNavigation("/gates"))event.preventDefault();}} aria-current={pathname.startsWith("/gates")?"page":undefined} className={pathname.startsWith("/gates")?"mobileQuickLink active":"mobileQuickLink"}><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 12 5 5L20 6"/></svg>Decisões{attention&&attention.pendingHumanGateCount>0?<strong className="mobileQuickCount">{attention.pendingHumanGateCount}</strong>:null}</Link>
   </nav>
   <div className="workspace">

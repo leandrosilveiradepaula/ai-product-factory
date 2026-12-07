@@ -27,16 +27,16 @@ function Icon({name}:{name:IconName}){
  return <svg viewBox="0 0 24 24" aria-hidden {...common}>{body}</svg>;
 }
 
-// Three destinations for day-to-day work; all technical routes remain one click away.
+// Day-to-day work is product, execution and decisions; diagnostics stay secondary.
 const primaryItems=[
  {href:"/",label:"Visão geral",icon:"overview" as IconName},
  {href:"/projects",label:"Projetos",icon:"projects" as IconName},
- {href:"/gates",label:"Aprovações",icon:"gates" as IconName},
+ {href:"/queue",label:"Execução",icon:"queue" as IconName},
+ {href:"/gates",label:"Decisões",icon:"gates" as IconName},
 ];
 const advancedGroups=[
  {label:"Acompanhar execução",items:[
   {href:"/runs",label:"Execuções",icon:"runs" as IconName},
-  {href:"/queue",label:"Fila de trabalho",icon:"queue" as IconName},
   {href:"/agents",label:"Agentes",icon:"agents" as IconName},
   {href:"/orchestration",label:"Orquestração",icon:"orchestration" as IconName},
  ]},
