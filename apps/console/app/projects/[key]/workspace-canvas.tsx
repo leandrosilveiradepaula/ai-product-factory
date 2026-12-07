@@ -20,6 +20,7 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
  const [selected,setSelected]=useState<string|null>(null);
  const [zoom,setZoom]=useState(1);
  const statuses=useMemo(()=>[...new Set(tasks.map(task=>task.status))].sort(),[tasks]);
+ const statusTotals=useMemo(()=>statuses.map(status=>({status,count:tasks.filter(task=>task.status===status).length})),[statuses,tasks]);
  const visible=useMemo(()=>filter==="all"?tasks:tasks.filter(task=>task.status===filter),[filter,tasks]);
  const active=tasks.find(task=>task.id===selected)||null;
  return <section className="workspaceCanvas" aria-labelledby="workspace-canvas-title">
@@ -30,8 +31,12 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
     <div className="viewSwitch" role="group" aria-label="Modo de visualização"><button type="button" className={mode==="canvas"?"selected":""} onClick={()=>setMode("canvas")}>Canvas</button><button type="button" className={mode==="list"?"selected":""} onClick={()=>setMode("list")}>Lista acessível</button></div>
    </fieldset>
   </div>
+  <div className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
+   <div><span>Registradas</span><strong>{tasks.length}</strong><small>tarefas no Control Plane</small></div>
+   {statusTotals.map(item=><button type="button" key={item.status} className={filter===item.status?"selected":""} onClick={()=>setFilter(item.status)}><span>{humanizeStatus(item.status)}</span><strong>{item.count}</strong><small>filtrar estado</small></button>)}
+  </div>
   {mode==="canvas"?<>
-   <div className="canvasToolbar"><span>{visible.length} tarefa{visible.length===1?"":"s"} visível{visible.length===1?"":"is"}</span><div><button type="button" onClick={()=>setZoom(value=>Math.max(.8,Number((value-.1).toFixed(1))))}>Reduzir</button><output aria-live="polite">{Math.round(zoom*100)}%</output><button type="button" onClick={()=>setZoom(value=>Math.min(1.2,Number((value+.1).toFixed(1))))}>Ampliar</button></div></div>
+   <div className="canvasToolbar"><span>{visible.length} tarefa{visible.length===1?"":"s"} visível{visible.length===1?"":"is"}</span><div><button type="button" onClick={()=>setZoom(value=>Math.max(.8,Number((value-.1).toFixed(1))))}>Reduzir</button><output aria-live="polite">{Math.round(zoom*100)}%</output><button type="button" onClick={()=>setZoom(value=>Math.min(1.2,Number((value+.1).toFixed(1))))}>Ampliar</button>{zoom!==1?<button type="button" onClick={()=>setZoom(1)}>Redefinir zoom</button>:null}</div></div>
    <div className="canvasViewport">
     <div className="taskCanvas" style={zoom===1?undefined:{transform:`scale(${zoom})`}}>{visible.length?visible.map((task,index)=><button type="button" className={selected===task.id?"canvasTask selected":"canvasTask"} key={task.id} onClick={()=>setSelected(task.id)} aria-pressed={selected===task.id}><span className="canvasTaskIndex">{String(index+1).padStart(2,"0")}</span><strong>{task.title}</strong><span>{task.externalKey||task.id.slice(0,8)}</span><StatusPill status={task.status}/></button>):<p className="canvasEmpty">Nenhuma tarefa corresponde ao filtro.</p>}</div>
    </div>
