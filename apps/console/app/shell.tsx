@@ -7,6 +7,7 @@ import type {ReactNode} from "react";
 import {signOutAction} from "./auth-actions";
 import {ConsoleNav} from "./nav";
 import {ThemeToggle} from "./theme-toggle";
+import {CommandCenter} from "./command-center";
 
 type RouteContext={area:string;screen:string;purpose:string;advanced?:boolean};
 function routeContext(pathname:string):RouteContext{
@@ -159,6 +160,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
    <header className={attentionLoading||attentionUnavailable||(attention&&attention.count>0)?"topbar hasAttention":"topbar"}>
     <div className="topbarTrail"><span>{context.area}</span><b>/</b><strong>{context.screen}</strong></div>
     <div className="topbarMeta">
+     <CommandCenter/>
      <ThemeToggle/>
      {attentionLoading?<span className="topbarAttention loading" role="status" aria-live="polite">Carregando aprovações…</span>
       :attentionUnavailable?<div className="topbarAttentionRecovery">
