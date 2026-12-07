@@ -11,7 +11,7 @@ export default async function Queue(){
  const queued=operational.filter(x=>["queued","queued_execution","dispatching"].includes(x.status)).length;
  const high=operational.filter(x=>x.complexity==="high").length;
  return <>
-  <PageHeader eyebrow="Diagnóstico · trabalho automático" title="Fila de trabalho" subtitle="Acompanhe trabalho operacional e tarefas antigas que precisam de reconciliação. Estar na fila não significa autorização de execução." actions={<ActionLink href="/projects/new" variant="primary">+ Novo projeto</ActionLink>}/>
+  <PageHeader eyebrow="Execução" title="Central de execução" subtitle="Acompanhe o trabalho real, o que está aguardando uma decisão e itens que exigem reconciliação. Estar na fila não significa execução observada." actions={<><ActionLink href="/projects/new" variant="secondary">Novo projeto</ActionLink>{waitingHuman>0?<ActionLink href="/gates" variant="primary">Revisar decisões</ActionLink>:null}</>}/>
   <div className="operationalStrip">
    <div className="operationalStat"><span>Trabalho operacional</span><strong>{operational.length}</strong><small>itens que ainda exigem verificação dos gates</small></div>
    <div className="operationalStat"><span>Em execução</span><strong>{executing}</strong><small>estado registrado, não prova worker ativo</small></div>
@@ -20,7 +20,7 @@ export default async function Queue(){
   </div>
 
   <section className="section">
-   <SectionHeader title="Backlog operacional" action={<span className="muted">{queued} marcados para despacho · {high} de alta complexidade</span>}/>
+   <SectionHeader title="Trabalho em andamento" action={<span className="muted">{queued} marcados para despacho · {high} de alta complexidade</span>}/>
    <div className="table queueTable">
     <div className="tableRow tableHeader"><span>Tarefa / Projeto</span><span>Complexidade</span><span>Estado</span><span>Chave</span><span>Atualizada</span></div>
     {operational.length===0?<EmptyState>Nenhum trabalho operacional identificado neste inventário. Verifique também os itens para conciliar abaixo.</EmptyState>:operational.map(x=><div className="tableRow" key={x.id}>
