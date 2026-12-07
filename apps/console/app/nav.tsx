@@ -35,6 +35,7 @@ const primaryItems=[
 ];
 const advancedGroups=[
  {label:"Acompanhar execução",items:[
+  {href:"/queue",label:"Execução",icon:"queue" as IconName},
   {href:"/runs",label:"Execuções",icon:"runs" as IconName},
   {href:"/agents",label:"Agentes",icon:"agents" as IconName},
   {href:"/orchestration",label:"Orquestração",icon:"orchestration" as IconName},
