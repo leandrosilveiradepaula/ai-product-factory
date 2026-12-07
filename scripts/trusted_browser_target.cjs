@@ -17,8 +17,11 @@ function requireTrustedBrowserTarget({previewUrl,expectedText,expectedTitle=CONS
     throw new Error("untrusted Preview origin");
   if(requestId && !UUID.test(requestId))throw new Error("invalid correlation identifier");
   const host=new URL(previewUrl).hostname;
+  // Vercel truncates the project slug by one character for git-branch
+  // aliases. Both prefixes identify the Factory Console project in this team.
   const consoleHost=host==="ai-product-factory-console.vercel.app" ||
-    (host.startsWith("ai-product-factory-console-") && host.endsWith(TEAM_SUFFIX));
+    ((host.startsWith("ai-product-factory-console-") || host.startsWith("ai-product-factory-consol-git-")) &&
+      host.endsWith(TEAM_SUFFIX));
   if(consoleHost){
     if(title!==CONSOLE_TITLE)throw new Error("Factory Console title override forbidden");
   }else{
