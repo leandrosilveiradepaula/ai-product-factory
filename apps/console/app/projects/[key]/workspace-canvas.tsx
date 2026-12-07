@@ -30,12 +30,12 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
     <label>Estado<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">Todos ({tasks.length})</option>{statuses.map(status=><option key={status} value={status}>{humanizeStatus(status)}</option>)}</select></label>
     <div className="viewSwitch" role="group" aria-label="Modo de visualização"><button type="button" className={mode==="canvas"?"selected":""} onClick={()=>setMode("canvas")}>Canvas</button><button type="button" className={mode==="list"?"selected":""} onClick={()=>setMode("list")}>Lista acessível</button></div>
    </fieldset>
-  </section>
+  </div>
    <div className="workspaceTruthNotice" role="status"><span>Fonte: Control Plane</span><span>Dependências e módulos: {tasks.length?"indisponíveis no registro atual":"sem tarefas registradas"}</span><span>Progresso: não mensurável sem critérios persistidos</span></div>
    <section className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
    <div><span>Registradas</span><strong>{tasks.length}</strong><small>tarefas no Control Plane</small></div>
    {statusTotals.map(item=><button type="button" key={item.status} className={filter===item.status?"selected":""} onClick={()=>setFilter(item.status)}><span>{humanizeStatus(item.status)}</span><strong>{item.count}</strong><small>filtrar estado</small></button>)}
-  </div>
+  </section>
   {mode==="canvas"?<>
    <div className="canvasToolbar"><span>{visible.length} tarefa{visible.length===1?"":"s"} visível{visible.length===1?"":"is"}</span><div><button type="button" onClick={()=>setZoom(value=>Math.max(.8,Number((value-.1).toFixed(1))))}>Reduzir</button><output aria-live="polite">{Math.round(zoom*100)}%</output><button type="button" onClick={()=>setZoom(value=>Math.min(1.2,Number((value+.1).toFixed(1))))}>Ampliar</button>{zoom!==1?<button type="button" onClick={()=>setZoom(1)}>Redefinir zoom</button>:null}</div></div>
    <div className="canvasViewport">
