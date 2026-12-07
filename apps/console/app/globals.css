@@ -128,6 +128,7 @@ code{font-family:var(--font-mono);font-size:12px;color:var(--color-code-text);ov
 .mono{font-family:var(--font-mono)}
 .jsonBlock{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-code);border:1px solid var(--color-border-soft);padding:12px;border-radius:var(--radius-sm);color:#9da8b6;font-size:10px;max-height:260px;overflow:auto}
 .projectCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.portfolioSummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}.portfolioSummary>div{padding:10px 12px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-table)}.portfolioSummary span{display:block;color:var(--color-text-muted);font-size:10px}.portfolioSummary strong{display:block;margin-top:4px;font-size:20px;letter-spacing:-.03em}
 .projectCard{display:block;transition:var(--transition-fast)}
 .projectCard:hover{border-color:#3a4352;transform:translateY(-1px)}
 .cardTop{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
@@ -169,7 +170,7 @@ code{font-family:var(--font-mono);font-size:12px;color:var(--color-code-text);ov
  .sidebarFooter{margin-top:14px}
  .topbar{position:relative;padding:0 18px}
  .main{padding:24px 18px 44px}
- .projectCards,.twoCol,.threeCol{grid-template-columns:1fr}
+ .projectCards,.twoCol,.threeCol,.portfolioSummary{grid-template-columns:1fr}
  .tableRow,.row,.runRow{grid-template-columns:1fr 1fr}
  .tableHeader,.runHeader{display:none}
 }

@@ -25,9 +25,14 @@ export default async function Projects({searchParams}:{searchParams:Promise<{sup
  const rawInstallProject=jar?.get("factory_github_app_install_project")?.value||"";
  const installProject=/^[a-z0-9][a-z0-9-]{0,63}$/.test(rawInstallProject)?rawInstallProject:null;
  const d=await getDashboard();const notice=query.supabase?notices[query.supabase]:undefined;
+ const activeProjects=d.projects.filter(project=>project.status==="active").length;
+ const pausedProjects=d.projects.filter(project=>project.status!=="active").length;
  const installPending=installReturned&&installProject&&d.projects.some(p=>p.key===installProject);
  return <>
-  <PageHeader eyebrow="Área de trabalho" title="Seus projetos" subtitle="Acesse cada produto para ver a etapa registrada, a próxima ação e as evidências. Estar em uma etapa não significa que seus testes foram aprovados." actions={<ActionLink href="/projects/new" variant="primary">Novo projeto</ActionLink>}/>
+  <PageHeader eyebrow="Portfólio" title="Produtos" subtitle="Localize um produto, interprete seu estado registrado e siga para o próximo passo com evidências. Etapa não significa prontidão ou release." actions={<ActionLink href="/projects/new" variant="primary">Novo produto</ActionLink>}/>
+  <section className="portfolioSummary" aria-label="Resumo do portfólio">
+   <div><span>Produtos no portfólio</span><strong>{d.projects.length}</strong></div><div><span>Ativos</span><strong>{activeProjects}</strong></div><div><span>Em espera ou inativos</span><strong>{pausedProjects}</strong></div>
+  </section>
   {notice?<div className="card noticeCard danger" role="status"><StatusPill status="failed"/><span>{notice}</span></div>:null}
   {installPending?<div className="card noticeCard" role="status">
    <span>Instalação da GitHub App iniciada para {installProject}. Confira as permissões concedidas no GitHub e confirme a verificação; retornar a esta tela não comprova acesso.</span>
