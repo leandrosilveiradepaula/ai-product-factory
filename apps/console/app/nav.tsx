@@ -33,6 +33,7 @@ const primaryItems=[
  {href:"/projects",label:"Projetos",icon:"projects" as IconName},
  {href:"/queue",label:"Execução",icon:"queue" as IconName},
  {href:"/gates",label:"Decisões",icon:"gates" as IconName},
+ {href:"/configuration",label:"Administração",icon:"configuration" as IconName},
 ];
 const advancedGroups=[
  {label:"Acompanhar execução",items:[
@@ -47,7 +48,6 @@ const advancedGroups=[
  {label:"Administração",items:[
   {href:"/usage",label:"Modelos e custos",icon:"usage" as IconName},
   {href:"/audit",label:"Auditoria",icon:"audit" as IconName},
-  {href:"/configuration",label:"Configurações",icon:"configuration" as IconName},
   {href:"/admin/operators",label:"Operadores",icon:"operators" as IconName},
  ]},
 ];

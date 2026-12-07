@@ -31,7 +31,8 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
     <div className="viewSwitch" role="group" aria-label="Modo de visualização"><button type="button" className={mode==="canvas"?"selected":""} onClick={()=>setMode("canvas")}>Canvas</button><button type="button" className={mode==="list"?"selected":""} onClick={()=>setMode("list")}>Lista acessível</button></div>
    </fieldset>
   </div>
-  <div className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
+   <div className="workspaceTruthNotice" role="status"><span>Fonte: Control Plane</span><span>Dependências e módulos: {tasks.length?"indisponíveis no registro atual":"sem tarefas registradas"}</span><span>Progresso: não mensurável sem critérios persistidos</span></div>
+   <div className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
    <div><span>Registradas</span><strong>{tasks.length}</strong><small>tarefas no Control Plane</small></div>
    {statusTotals.map(item=><button type="button" key={item.status} className={filter===item.status?"selected":""} onClick={()=>setFilter(item.status)}><span>{humanizeStatus(item.status)}</span><strong>{item.count}</strong><small>filtrar estado</small></button>)}
   </div>

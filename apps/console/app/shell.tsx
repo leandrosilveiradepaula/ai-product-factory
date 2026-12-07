@@ -11,7 +11,7 @@ import {CommandCenter} from "./command-center";
 
 type RouteContext={area:string;screen:string;purpose:string;advanced?:boolean};
 function routeContext(pathname:string):RouteContext{
- if(pathname==="/")return{area:"Operação",screen:"Visão geral",purpose:"Comece aqui. Veja se existe alguma ação sua e acompanhe o estado geral da Factory."};
+ if(pathname==="/")return{area:"Factory",screen:"Visão geral",purpose:"Comece aqui. Acompanhe produtos, decisões reais e a próxima ação comprovada."};
  if(pathname.startsWith("/projects/new"))return{area:"Projetos",screen:"Novo projeto",purpose:"Use para criar um produto novo ou importar um projeto que já está em andamento."};
  if(/^\/projects\/[^/]+/.test(pathname))return{area:"Projetos",screen:"Detalhes do projeto",purpose:"Esta é a tela principal de acompanhamento de um projeto. Veja a etapa atual e a próxima ação."};
  if(pathname==="/projects")return{area:"Projetos",screen:"Portfólio",purpose:"Use para escolher qual projeto acompanhar ou para iniciar um novo projeto."};
@@ -24,7 +24,7 @@ function routeContext(pathname:string):RouteContext{
  if(pathname.startsWith("/deployments"))return{area:"Qualidade",screen:"Implantações",purpose:"Histórico de Preview e produção. Use para confirmar o que foi implantado e seu estado.",advanced:true};
  if(pathname.startsWith("/usage"))return{area:"Governança",screen:"Modelos e uso",purpose:"Observabilidade de custos, limites e uso de modelos. Não faz parte do fluxo diário normal.",advanced:true};
  if(pathname.startsWith("/audit"))return{area:"Governança",screen:"Log de auditoria",purpose:"Trilha técnica durável para investigação e compliance. Não exige acompanhamento diário.",advanced:true};
- if(pathname.startsWith("/configuration"))return{area:"Governança",screen:"Configuração",purpose:"Mostra políticas e estado operacional. Use para administração e diagnóstico, não para conduzir um projeto.",advanced:true};
+ if(pathname.startsWith("/configuration"))return{area:"Administração",screen:"Configuração",purpose:"Políticas, integrações e estado operacional. Use para administração e diagnóstico, não para conduzir um produto."};
  if(pathname.startsWith("/admin/operators"))return{area:"Governança",screen:"Operadores",purpose:"Administração de quem pode acessar e operar a Factory.",advanced:true};
  return{area:"Console",screen:"Factory",purpose:"Acompanhe projetos e intervenha apenas quando a Factory solicitar uma decisão."};
 }
@@ -128,7 +128,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
    <div className="brandRow">
     <Link href="/" className="brandBlock">
      <img className="brandMark" src="/ai-product-factory-logo.png" alt=""/>
-     <div className="brandText"><strong>AI Product Factory</strong><span>PAINEL DE CONTROLE</span></div>
+     <div className="brandText"><strong>AI Product Factory</strong><span>CONSOLE 2.0</span></div>
     </Link>
     <button type="button" className="collapseButton" onClick={toggleSidebar} aria-label={sidebarCollapsed?"Expandir navegação":"Recolher navegação"} title={sidebarCollapsed?"Expandir navegação":"Recolher navegação"}>
      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
