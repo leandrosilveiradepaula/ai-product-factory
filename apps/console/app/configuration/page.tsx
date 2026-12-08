@@ -12,10 +12,12 @@ function previewLabel(manifest:unknown){
  return typeof mode==="string"?mode:"configurado";
 }
 
-export default async function Configuration({searchParams}:{searchParams:Promise<{cost_policy?:string}>}){
+export default async function Configuration({searchParams}:{searchParams:Promise<{cost_policy?:string;q?:string}>}){
  const [c,operator,policy,params]=await Promise.all([
   getConsoleConfiguration(),requireConsoleOperator(),getPrimaryCostPolicyView(),searchParams,
  ]);
+ const search=(params?.q||"").trim().slice(0,120).toLocaleLowerCase("pt-BR");
+ const projects=c.projects.filter(project=>[project.name,project.key,project.repository||"",project.kind,project.stage].join(" ").toLocaleLowerCase("pt-BR").includes(search));
  return <>
   <PageHeader eyebrow="Governança · políticas e circuit breakers" title="Configuração" subtitle="Políticas e estado administrativo da Factory. Use para governança e diagnóstico; projetos são conduzidos pelas telas de Projeto e Aprovações." actions={operator.role==="admin"?<ActionLink href="/admin/operators">Operadores</ActionLink>:<StatusPill status="active" label="perfil operador"/>}/>
   <nav className="configTabs" aria-label="Seções de configuração">
@@ -26,6 +28,11 @@ export default async function Configuration({searchParams}:{searchParams:Promise
    <a href="#preview">Preview</a>
    <a href="#seguranca">Segurança</a>
   </nav>
+  <form className="portfolioFilters" method="GET" role="search" aria-label="Filtrar manifestos de projeto">
+   <label><span>Buscar projeto administrativo</span><input name="q" defaultValue={params?.q||""} placeholder="Nome, chave, repositório ou etapa"/></label>
+   <div className="portfolioFilterActions"><button className="primary" type="submit">Filtrar projetos</button>{search?<ActionLink href="/configuration" variant="ghostButton">Limpar filtro</ActionLink>:null}</div>
+  </form>
+  <p className="portfolioResultMeta" role="status">{search?`Exibindo ${projects.length} de ${c.projects.length} manifestos. Políticas globais não foram filtradas.`:`Exibindo os ${c.projects.length} manifestos registrados.`}</p>
   <div className="overviewGrid configOverviewGrid">
    <section className="denseStack">
     <div className="card" id="modelos">
@@ -40,18 +47,18 @@ export default async function Configuration({searchParams}:{searchParams:Promise
 
     <PrimaryCostPolicyPanel policy={policy} admin={operator.role==="admin"} feedback={params?.cost_policy}/>
     <div className="card" id="execucao">
-     <SectionHeader title="Manifestos dos projetos" action={<span className="muted">{c.projects.length} projetos</span>}/>
-     <div className="denseStack">{c.projects.map(p=><article className="detailItem" key={p.key}>
+     <SectionHeader title="Manifestos dos projetos" action={<span className="muted">{projects.length} de {c.projects.length} projetos</span>}/>
+     <div className="denseStack">{projects.length?projects.map(p=><article className="detailItem" key={p.key}>
       <div className="cardTop"><div><strong>{p.name}</strong><div className="muted mono">{p.repository||p.key}</div></div><div className="badgeLine"><StatusPill status={p.kind}/><StatusPill status={p.stage} tone="accent"/></div></div>
       <details className="manifestDetails"><summary className="muted">Manifesto</summary><pre className="jsonBlock">{JSON.stringify(p.manifest,null,2)}</pre></details>
-     </article>)}</div>
+     </article>):<div className="emptyState">Nenhum manifesto corresponde ao filtro. Nenhuma política foi alterada.</div>}</div>
     </div>
 
     <div className="card" id="preview">
      <div className="panelHeading"><strong>Política de Preview</strong><StatusPill status="unverified" label="verificar por projeto"/></div>
      <p className="muted">Preview só é obrigatório quando a política do projeto e os paths alterados o exigem. Quando não for aplicável, a Factory registra a não aplicabilidade como evidência durável.</p>
      <div className="compactList">
-      {c.projects.map(p=><div className="compactRow" key={p.key}><span>{p.name}</span><span className="muted">{previewLabel(p.manifest)}</span></div>)}
+      {projects.length?projects.map(p=><div className="compactRow" key={p.key}><span>{p.name}</span><span className="muted">{previewLabel(p.manifest)}</span></div>):<div className="compactRow"><span>Sem projetos para o filtro atual</span><span className="muted">nenhuma política inferida</span></div>}
      </div>
     </div>
    </section>
