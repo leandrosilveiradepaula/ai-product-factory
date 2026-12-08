@@ -12,6 +12,7 @@ PROJECTS=(APP/"projects/page.tsx").read_text(encoding="utf-8")
 PROJECT=(APP/"projects/[key]/page.tsx").read_text(encoding="utf-8")
 CSS=(APP/"globals.css").read_text(encoding="utf-8")
 BROWSER=(ROOT/"scripts/capture_authenticated_console.mjs").read_text(encoding="utf-8")
+COMMAND_CENTER=(APP/"command-center.tsx").read_text(encoding="utf-8")
 INTAKE=(APP/"projects/new/intake-form.tsx").read_text(encoding="utf-8")
 NEW_PROJECT=(APP/"projects/new/page.tsx").read_text(encoding="utf-8")
 REVIEW=(APP/"projects/new/review/page.tsx").read_text(encoding="utf-8")
@@ -133,6 +134,18 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertIn('mobile quick navigation is incomplete',BROWSER)
         self.assertIn('mobile full menu overflow',BROWSER)
         self.assertIn('overview-mobile-menu.png',BROWSER)
+
+    def test_command_center_is_navigation_only_and_keyboard_resilient(self):
+        for required in ('const navigate=(href:string)=>{setOpen(false);router.push(href);}',
+                         'if(!results.length)return;',
+                         'event.key==="ArrowDown"',
+                         'event.key==="ArrowUp"',
+                         'event.key==="Enter"&&results[selectedIndex]',
+                         'aria-modal="true"',
+                         'aria-expanded={open}'):
+            with self.subTest(required=required):
+                self.assertIn(required,COMMAND_CENTER)
+        self.assertIn('nenhum comando operacional é executado aqui',COMMAND_CENTER)
 
 
 if __name__=="__main__":

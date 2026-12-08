@@ -52,6 +52,7 @@ export function CommandCenter(){
  const show=()=>{setQuery("");setSelectedIndex(0);setOpen(true);};
  const navigate=(href:string)=>{setOpen(false);router.push(href);};
  const chooseWithKeyboard=(event:React.KeyboardEvent<HTMLInputElement>)=>{
+  if(!results.length)return;
   if(event.key==="ArrowDown"){event.preventDefault();setSelectedIndex(index=>Math.min(index+1,results.length-1));}
   if(event.key==="ArrowUp"){event.preventDefault();setSelectedIndex(index=>Math.max(index-1,0));}
   if(event.key==="Enter"&&results[selectedIndex]){event.preventDefault();navigate(results[selectedIndex].href);}
