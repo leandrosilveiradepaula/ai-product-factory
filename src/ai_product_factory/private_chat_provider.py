@@ -182,8 +182,25 @@ class SqlInfodiveProvider:
         }
         if self.config.host_header is not None:
             headers["Host"] = self.config.host_header
+        # The native private compact edit producer passes a JSON object as
+        # its model-only view. Avoid a second layer of JSON quoting around
+        # thousands of source lines. All other request contexts retain their
+        # existing representation and transport contract.
+        context = request.context
+        if request.output_schema is not None and isinstance(context, str):
+            try:
+                parsed = json.loads(context)
+            except (TypeError, ValueError):
+                parsed = None
+            if (isinstance(parsed, dict)
+                    and parsed.get("private_partition_protocol") == "private_exact_edit_v2"
+                    and isinstance(parsed.get("target_source"), dict)
+                    and isinstance(parsed.get("partition"), dict)
+                    and parsed["target_source"].get("path") == parsed["partition"].get("target")
+                    and request.files == (parsed["target_source"].get("path"),)):
+                context = parsed
         prompt = {
-            "objective": request.objective, "context": request.context,
+            "objective": request.objective, "context": context,
             "constraints": list(request.constraints),
             "acceptance_criteria": list(request.acceptance_criteria),
             "files": list(request.files),
