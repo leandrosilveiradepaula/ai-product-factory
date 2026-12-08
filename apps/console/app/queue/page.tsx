@@ -21,7 +21,7 @@ export default async function Queue(){
    <div className="operationalStat warning"><span>Para conciliar</span><strong>{needsReview.length}</strong><small>filhos de tarefas-pai encerradas</small></div>
   </div>
 
-  <section className="section" aria-labelledby="observed-runs-title">
+  <section className="section" aria-label="Execuções observadas">
    <SectionHeader title="Execuções observadas" action={<span className="muted">{observedRuns.length} com estado de execução registrado</span>}/>
    <p className="muted">Uma run com estado registrado não é, por si só, prova de progresso. Lease e horário abaixo são fatos do Control Plane; ausência deles permanece explícita.</p>
    <div className="table queueTable">
@@ -32,7 +32,7 @@ export default async function Queue(){
    </div>
   </section>
 
-  <section className="section" aria-labelledby="recorded-work-title">
+  <section className="section" aria-label="Comandos e trabalho registrados">
    <SectionHeader title="Comandos e trabalho registrados" action={<span className="muted">{recordedWork.length} aguardando etapa observável · {queued} marcados para despacho · {high} de alta complexidade</span>}/>
    <p className="muted">Estes itens existem na fila, mas não são apresentados como trabalho assumido. Abra o projeto ou a run para confirmar a próxima observação e os gates aplicáveis.</p>
    <div className="table queueTable">
