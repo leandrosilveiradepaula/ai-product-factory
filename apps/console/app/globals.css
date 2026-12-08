@@ -1312,3 +1312,8 @@ html[data-theme="light"] .navItem.active{background:#e5e7ff}html[data-theme="lig
    a long filename wraps on the narrowest supported viewport. */
 #technical-pendencies .compactRow,#latest-request .compactRow{background:#17233a;border:1px solid var(--c2-line);border-radius:9px;padding:12px 11px}
 html[data-theme="light"] #technical-pendencies .compactRow,html[data-theme="light"] #latest-request .compactRow{background:#fff;border-color:var(--c2-line)}
+
+/* The access boundary is security-critical copy, not a decorative footer.
+   Give it an explicit surface so narrow viewport contrast can be measured. */
+#github-access>.card>p{padding:12px;border:1px solid var(--c2-line);border-radius:8px;background:#101a2d;color:#c7d2e4}
+html[data-theme="light"] #github-access>.card>p{background:#fff;color:#42536b}
