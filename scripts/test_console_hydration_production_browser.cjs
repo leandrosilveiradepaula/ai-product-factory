@@ -963,7 +963,7 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
         const eligibleAudit=await page.evaluate(async(tags)=>{
           const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
-          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>({id:r.id,targets:r.nodes.map(node=>node.target)}))};
         },tags);
         assert.deepEqual(eligibleAudit,{violations:[],incomplete:[]},"Recovery eligibility must remain accessible");
         fixtureRecoveryEligible=false;
