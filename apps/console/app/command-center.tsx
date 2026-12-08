@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {CONSOLE_AREAS} from "./console-contract";
 
@@ -12,6 +13,8 @@ const destinations=[
 export function CommandCenter(){
  const [open,setOpen]=useState(false);
  const [query,setQuery]=useState("");
+ const [selectedIndex,setSelectedIndex]=useState(0);
+ const router=useRouter();
  const triggerRef=useRef<HTMLButtonElement>(null);
  const dialogRef=useRef<HTMLElement>(null);
  const close=useCallback(()=>{
@@ -45,12 +48,20 @@ export function CommandCenter(){
   return()=>dialog.removeEventListener("keydown",trapFocus);
  },[open]);
  const results=destinations.filter(item=>[item.label,item.detail].join(" ").toLocaleLowerCase("pt-BR").includes(query.trim().toLocaleLowerCase("pt-BR")));
- const show=()=>{setQuery("");setOpen(true);};
+ useEffect(()=>{if(selectedIndex>=results.length)setSelectedIndex(0);},[results.length,selectedIndex]);
+ const show=()=>{setQuery("");setSelectedIndex(0);setOpen(true);};
+ const navigate=(href:string)=>{setOpen(false);router.push(href);};
+ const chooseWithKeyboard=(event:React.KeyboardEvent<HTMLInputElement>)=>{
+  if(event.key==="ArrowDown"){event.preventDefault();setSelectedIndex(index=>Math.min(index+1,results.length-1));}
+  if(event.key==="ArrowUp"){event.preventDefault();setSelectedIndex(index=>Math.max(index-1,0));}
+  if(event.key==="Enter"&&results[selectedIndex]){event.preventDefault();navigate(results[selectedIndex].href);}
+ };
  return <><button ref={triggerRef} type="button" className="commandCenterTrigger" onClick={show} aria-haspopup="dialog" aria-expanded={open}><span>Ir para…</span><kbd>Ctrl K</kbd></button>
  {open?<div className="commandCenterBackdrop" role="presentation" onMouseDown={close}><section ref={dialogRef} className="commandCenter" role="dialog" aria-modal="true" aria-labelledby="command-center-title" onMouseDown={event=>event.stopPropagation()}>
   <div><span className="eyebrow">Central de comando</span><h2 id="command-center-title">Ações e áreas da Factory</h2><p>Atalhos de navegação; nenhum comando operacional é executado aqui.</p></div>
-  <label className="commandCenterSearch"><span>Filtrar áreas e ações</span><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Ex.: execução, produto ou custos"/></label>
-  <div className="commandCenterList">{results.length?results.map(item=><Link key={item.href} href={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.detail}</small></span><span aria-hidden="true">→</span></Link>):<p className="commandCenterEmpty" role="status">Nenhuma área corresponde a esta busca.</p>}</div>
+  <label className="commandCenterSearch"><span>Filtrar áreas e ações</span><input autoFocus value={query} onChange={event=>{setQuery(event.target.value);setSelectedIndex(0);}} onKeyDown={chooseWithKeyboard} aria-describedby="command-center-help" placeholder="Ex.: execução, produto ou custos"/></label>
+  <p id="command-center-help" className="visuallyHiddenStatus">Use as setas para escolher um resultado e Enter para navegar.</p>
+  <div className="commandCenterList">{results.length?results.map((item,index)=><Link key={item.href} href={item.href} className={index===selectedIndex?"commandCenterResult selected":"commandCenterResult"} onMouseEnter={()=>setSelectedIndex(index)} onFocus={()=>setSelectedIndex(index)} onClick={event=>{event.preventDefault();navigate(item.href);}}><span><strong>{item.label}</strong><small>{item.detail}</small></span><span aria-hidden="true">→</span></Link>):<p className="commandCenterEmpty" role="status">Nenhuma área corresponde a esta busca.</p>}</div>
   <button type="button" className="secondary" onClick={close}>Fechar</button>
  </section></div>:null}</>;
 }
