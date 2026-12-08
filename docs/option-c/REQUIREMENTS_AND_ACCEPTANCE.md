@@ -1,0 +1,39 @@
+# Requisitos, critérios e backlog inicial
+
+Status D0. IDs vinculam tarefa, regra, teste e recibo. Não transformar esta lista de objetivos em uma segunda fila. O backlog aprovado da Factory será a autoridade de intenção; motor controla execução. Prioridades e fases em [PROJECT_PLAN](../../PROJECT_PLAN.md).
+
+| ID | Requisito | Aceite objetivo futuro | Fase |
+|---|---|---|---|
+| FR-01 | Gestão de produto separada da execução | Factory emite tarefa real autorizada e observa recibo/PR sem executar código diretamente | D3–D4 |
+| FR-02 | Admissão idempotente | Mesmo envelope reenviado 2x resulta em uma tarefa; divergência rejeitada | D3 |
+| FR-03 | Exclusão de executores | Tentativa de segundo executor para alvo autorizado falha sem escrita | D2 |
+| FR-04 | Perfis de LLM configuráveis | Dois papéis recebem modelos explicitamente selecionados e recibos comprovam modelo efetivo | D5 |
+| FR-05 | Review independente | Revisor read-only distinto reprova defeito, executor repara, novo SHA passa CI e nova revisão | D4–D5 |
+| FR-06 | Continuidade | Durante indisponibilidade controlada da Factory, tarefa já autorizada continua e recibo reconcilia sem duplicata | D4 |
+| FR-07 | Bloqueios isolados | A bloqueada não impede B independente elegível; dependente permanece bloqueada | D4/D6 |
+| FR-08 | Integração protegida | SHA divergente, CI/review falhos ou gate humano pendente não integram; merge observado reconcilia uma vez | D4 |
+| FR-09 | Custos e limites | Perfis/ledger existentes registram custo por papel/tarefa; teto e fallback não autorizado bloqueiam | D5 |
+| FR-10 | Estado e memória | Requisito, política, tarefa, PR, evidência e decisão são rastreáveis; não reabrir terminal | D3–D4 |
+| FR-11 | Experiência | Mudança de UI futura possui referências, critérios, screenshots reais e QA independente, além de CI | D6 quando aplicável |
+| FR-12 | Greenfield | Jornada de produto real especificamente autorizado, não demo ou tarefa sintética; prova separada | D6, não requisito do primeiro piloto |
+| NFR-01 | Domínio protegido | Testes de arquitetura rejeitam dependências proibidas e alteração sensível por executor comum | D1/D3 |
+| NFR-02 | Segurança | Testes negativos de credenciais, egress, tenant, escopo, replay e privilégios; sem segredo nos logs | D2–D5 |
+| NFR-03 | Recuperação | Crash entre publicação/recibo reconcilia sem duplicar PR ou chamada paga | D4 |
+| NFR-04 | Simplicidade | Reutilizar motor existente; nenhum novo orquestrador nem store de execução concorrente | Todas |
+| NFR-05 | Não regressão | CRM/Financeiro inalterados; gates legados e histórico preservados; alterações permitidas apenas no alvo e fase | Todas |
+| NFR-06 | Auditabilidade | Evidências de código e CI por SHA, review e modelo/custo por tarefa; desconhecido explicitado | D3–D5 |
+
+Mapeamento: FR-01/02/03/06/07/10 → BR-01/02/03/04/05; FR-04/05/09 → BR-07/09/10; FR-08 → BR-05/06/08/12; FR-11/12 → BR-11/12; NFRs → BR-06/13/14/15 e demais aplicáveis.
+
+## Backlog autorizado nesta fase
+
+- D0-01: consolidar mandato, arquitetura, regras e segurança.
+- D0-02: consolidar integração, estado, exclusão mútua e recuperação.
+- D0-03: especificar seleção de modelos, revisão e custo.
+- D0-04: revisar coerência documental, preservar histórico, submeter ao proprietário.
+
+D1–D6 são objetivos futuros, não issues executáveis aprovadas. Não inscrever Factory no motor, criar tarefa operacional, executar CI sintético, alterar guardião, escolher piloto ou gastar LLM nesta fase.
+
+## Definition of Done
+
+Uma tarefa de código futura exige requisito/tarefa versionados, diff dentro de escopo, testes existentes preservados e regressões relevantes, CI e review independente no SHA final, evidência de aceite, registro de custo e bloqueios, autorização aplicável. Tarefa concluída, candidata pronta, merge observado, release e produto certificado são estados diferentes. Para D0: Markdown consistente e versionado, links válidos, nenhuma alteração operacional, pendências explicitadas. A aprovação humana documental não prova implementação.
