@@ -21,7 +21,6 @@ Status D0. Casos a executar futuramente, todos **não executados** nesta revisã
 | AC-15 | NFR-02/03, BR-13/15 | Pausa, stop, reinício, alteração de política ou revogação → aplicar sem reativar tarefas terminais; impedir efeito com geração antiga | Estado/versão/geração e testes de concorrência |
 | AC-16 | NFR-03/05 | Reinício ou restauração isolada do estado → reconciliar sem reprocessar entregas, credencial exposta ou perder recibos | Prova de recuperação, histórico |
 | AC-17 | FR-12, BR-12 | Produto greenfield real e explicitamente autorizado → jornada completa conforme requisitos e gates vigentes | Prova separada; não é parte do piloto inicial |
-
 | AC-18 | FR-13, BR-16/17 | Tarefa de integração ou UI exige especialidade → perfil e skills obrigatórias aprovadas são selecionados/entregues com versões; skill ausente ou harness incompatível → admissão negada | Perfil congelado, digest, evidência de materialização e resultado; ativação desconhecida quando sem telemetria |
 | AC-19 | NFR-07, BR-06/13/16/17 | Skill/candidato tenta alterar pacote confiável, instalar recurso não aprovado, escalar tools ou egress → operação recusada; outros projetos não afetados | Testes de isolamento, integridade, versão e ferramentas |
 | AC-20 | FR-05/11/13, BR-07/11/16 | Builder e revisor recebem skills distintas; revisor detecta falha de código ou UX, devolve achado e não edita; correção no novo SHA reavaliada | Evidência de perfis/sessões, findings, testes e revisão final; visual somente se UI aplicável |
