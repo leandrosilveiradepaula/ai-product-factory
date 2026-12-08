@@ -16,14 +16,16 @@ Status D0. IDs vinculam tarefa, regra, teste e recibo. Não transformar esta lis
 | FR-10 | Estado e memória | Requisito, política, tarefa, PR, evidência e decisão são rastreáveis; não reabrir terminal | D3–D4 |
 | FR-11 | Experiência | Mudança de UI futura possui referências, critérios, screenshots reais e QA independente, além de CI | D6 quando aplicável |
 | FR-12 | Greenfield | Jornada de produto real especificamente autorizado, não demo ou tarefa sintética; prova separada | D6, não requisito do primeiro piloto |
+| FR-13 | Especialização por skills | Perfil selecionado resolve skills obrigatórias aprovadas por papel, versões e compatibilidade; recibo registra conjunto efetivo e bloqueia incompatibilidade | D2–D5 |
 | NFR-01 | Domínio protegido | Testes de arquitetura rejeitam dependências proibidas e alteração sensível por executor comum | D1/D3 |
 | NFR-02 | Segurança | Testes negativos de credenciais, egress, tenant, escopo, replay e privilégios; sem segredo nos logs | D2–D5 |
 | NFR-03 | Recuperação | Crash entre publicação/recibo reconcilia sem duplicar PR ou chamada paga | D4 |
 | NFR-04 | Simplicidade | Reutilizar motor existente; nenhum novo orquestrador nem store de execução concorrente | Todas |
 | NFR-05 | Não regressão | CRM/Financeiro inalterados; gates legados e histórico preservados; alterações permitidas apenas no alvo e fase | Todas |
 | NFR-06 | Auditabilidade | Evidências de código e CI por SHA, review e modelo/custo por tarefa; desconhecido explicitado | D3–D5 |
+| NFR-07 | Integridade das skills | Skill aprovada/versionada, projeção read-only; tentativa de adulteração, instalação não aprovada ou ampliação de ferramenta/egress é rejeitada | D2–D5 |
 
-Mapeamento: FR-01/02/03/06/07/10 → BR-01/02/03/04/05; FR-04/05/09 → BR-07/09/10; FR-08 → BR-05/06/08/12; FR-11/12 → BR-11/12; NFRs → BR-06/13/14/15 e demais aplicáveis.
+Mapeamento: FR-01/02/03/06/07/10 → BR-01/02/03/04/05; FR-04/05/09 → BR-07/09/10; FR-08 → BR-05/06/08/12; FR-11/12 → BR-11/12; FR-13/NFR-07 → BR-16/17/06/13/15; demais NFRs → BR-06/13/14/15 e demais aplicáveis.
 
 ## Limites de produto e casos de uso
 

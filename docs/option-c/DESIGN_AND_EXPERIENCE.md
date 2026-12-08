@@ -2,6 +2,10 @@
 
 Status D0. Preservar o contrato de experiência existente [PRODUCT_EXPERIENCE_CONTRACT](../PRODUCT_EXPERIENCE_CONTRACT.md) e o acervo de referências aprovadas. Não propor redesign nem implementar interface agora.
 
+## Especialização UX/UI
+
+UX Designer prepara fluxo, estados, design system e referências aprovadas; Front-end Developer implementa conforme contrato; UX Reviewer independente usa perfil de visão, skills visual-ux-review e accessibility-responsive-qa e evidência real autorizada. Reusar UX-01–06 e a proteção de fixtures do contrato de experiência; não usar uma skill genérica de código como substituto de validação visual. Não impor um design de outro produto. Perfis e skills propostos no [catálogo de especialistas](SKILLS_AND_SPECIALISTS.md). Nenhum perfil ou skill instalado nesta revisão.
+
 ## Escopo futuro
 
 Console é camada de apresentação: produtos, prioridades, backlog, estados operacionais projetados, ações autorizadas e configuração de agentes/modelos. Não incorporar engine nem autorização no navegador.

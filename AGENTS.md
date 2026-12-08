@@ -8,7 +8,8 @@
 2. Este arquivo, [arquitetura](docs/option-c/ARCHITECTURE.md), [regras de negócio](docs/option-c/BUSINESS_RULES.md), [segurança](docs/option-c/SECURITY.md) e [contrato de integração](docs/option-c/INTEGRATION_CONTRACT.md).
 3. [Requisitos e aceite](docs/option-c/REQUIREMENTS_AND_ACCEPTANCE.md), [plano](PROJECT_PLAN.md) e backlog aprovado, com tarefa e versão identificadas.
 4. [Política de modelos](docs/option-c/MODEL_AND_AGENT_POLICY.md), [padrões de desenvolvimento](docs/option-c/DEVELOPMENT_STANDARDS.md), [experiência](docs/option-c/DESIGN_AND_EXPERIENCE.md) e [operações](docs/option-c/OPERATIONS.md).
-5. Decisão de implementação do agente, apenas dentro do escopo recebido.
+5. [Perfis e skills de especialistas](docs/option-c/SKILLS_AND_SPECIALISTS.md), na versão aprovada para a tarefa, sem substituir regras ou conceder permissão.
+6. Decisão de implementação do agente, apenas dentro do escopo recebido.
 
 Leia também [MEMORY.md](MEMORY.md). Reconciliar fatos atuais com GitHub e evidências operacionais autorizadas; não converter snapshots em estado vivo. Em conflito de escopo, registrar a divergência e tratar somente a tarefa afetada. Um agente não pode ampliar o próprio mandato.
 
@@ -18,6 +19,7 @@ Leia também [MEMORY.md](MEMORY.md). Reconciliar fatos atuais com GitHub e evid�
 - Opção C, não fusão, não novo orquestrador, não duplicação de filas operacionais. Preservar CRM e Agente Financeiro sem mudanças. Nunca admitir dois executores independentes com autoridade de escrita sobre o mesmo alvo.
 - Separar API, aplicação, domínio/políticas, contratos e adaptadores. Regras de negócio protegidas por controles determinísticos, credenciais e revisão humana; IA não é autoridade de permissão.
 - Modelos selecionáveis por função, projeto, tarefa e nível de risco, com revisão independente em cada candidato; modelos econômicos para execução quando adequados, modelo mais capaz para revisão/complexidade. Não assumir que modelo barato é adequado nem que revisão cara é suficiente.
+- Especialistas recebem perfil, instruções de papel e skills aprovadas/versionadas, compatíveis com modelo/harness e escopo. O controller fixa o conjunto obrigatório; não basta o modelo se declarar especialista. Ausência/incompatibilidade bloqueia apenas o trabalho afetado. Executor não altera sua própria skill nem acumula review independente da própria candidata. A biblioteca proposta ainda não foi implementada.
 - Resolver causa raiz em blocos substanciais; não gerar PRs cosméticas, auditorias repetidas de código idêntico ou pequenas correções artificiais para elevar contadores.
 - Continue trabalho seguro independente quando uma tarefa falhar. Não pedir "prossiga" a cada passo. Se não houver tarefa elegível, registrar monitoramento, não criar trabalho fictício.
 - Registro do que foi solicitado, arquivos/escopos, modelo efetivo, custos, testes reais, SHA e bloqueios. Nunca declarar entrega, release, UX aprovada ou product_ready sem a respectiva evidência.

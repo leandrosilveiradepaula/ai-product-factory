@@ -14,6 +14,7 @@
 | Segurança e proteção do domínio | [SECURITY](SECURITY.md) |
 | Integração e estados | [INTEGRATION_CONTRACT](INTEGRATION_CONTRACT.md) |
 | Seleção de modelos, revisão e custos | [MODEL_AND_AGENT_POLICY](MODEL_AND_AGENT_POLICY.md) |
+| Perfis, competências, catálogo e ciclo de vida das skills | [SKILLS_AND_SPECIALISTS](SKILLS_AND_SPECIALISTS.md) |
 | Requisitos, critérios e backlog inicial | [REQUIREMENTS_AND_ACCEPTANCE](REQUIREMENTS_AND_ACCEPTANCE.md) |
 | Padrões de desenvolvimento e PRs | [DEVELOPMENT_STANDARDS](DEVELOPMENT_STANDARDS.md) |
 | Experiência e design | [DESIGN_AND_EXPERIENCE](DESIGN_AND_EXPERIENCE.md) |
@@ -30,4 +31,4 @@ Não mover nem reescrever os contratos históricos de evidência, testes ou segu
 
 ## Revisão obrigatória
 
-Aprovar ou corrigir arquitetura, fronteiras, política de modelos e critérios antes de qualquer código. Seleção de piloto, modelos concretos, preços, orçamentos, dados permitidos, configuração de cadastro e exceção do guardião continuam pendentes. Não abrir PR de execução ou iniciar agente nesta fase.
+Aprovar ou corrigir arquitetura, fronteiras, política de modelos e critérios antes de qualquer código. Seleção de piloto, modelos concretos, preços, orçamentos, dados permitidos, skills mínimas/versões e compatibilidade real, configuração de cadastro e transição do guardião continuam pendentes. Não abrir PR de execução ou iniciar agente nesta fase.

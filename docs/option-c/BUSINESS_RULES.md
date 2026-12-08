@@ -19,5 +19,7 @@ Status D0. IDs estáveis; alteração semântica requer ADR/decisão humana e te
 | BR-13 | Dados/credenciais sensíveis não saem do ambiente autorizado; somente o controlador/serviço confiável possui capacidades privilegiadas necessárias. |
 | BR-14 | Fase D0 exclusivamente documental. Nenhuma ativação, alteração de escopo, migration, gasto ou merge de produção por texto desta proposta. |
 | BR-15 | Alteração de requisito, política ou modelo vigente vale para novas tarefas admitidas após aprovação; não substituir silenciosamente política de trabalho ativo; revogação de segurança impede novos efeitos. |
+| BR-16 | Perfil especialista combina capacidades, instruções, skills aprovadas/versionadas, modelo/harness e ferramentas compatíveis; o controlador seleciona o conjunto mínimo e fixa sua identidade na admissão. Skill obrigatória ausente/incompatível bloqueia somente a tarefa dependente. |
+| BR-17 | Skill nunca concede autoridade, não altera regras, não amplia acesso e não pode ser modificada pelo agente que a utiliza. Conteúdo/recursos externos e versões novas exigem aprovação separada; evidência de disponibilização/ativação não substitui teste e revisão. |
 
 Regras existentes de negócio de cada produto permanecem nele, inclusive preço/câmbio, integridade financeira, autorização e tenant. O executor recebe as regras do produto e testes de regressão; não interpretar estas regras de Factory como substitutas. Não alterar CRM/Financeiro nesta frente.

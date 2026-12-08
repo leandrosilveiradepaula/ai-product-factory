@@ -28,6 +28,13 @@
 - Revisor deve avaliar o candidato integrado final, não só subtarefas; pausa, stop, expiração e revogação são diferentes de indisponibilidade do Console.
 - Não foi comprovada a procedência/versionamento restaurável do motor instalado nem sua compatibilidade com múltiplos modelos. Validar esses pontos em D2/D5 sem alterar os agentes atuais.
 
+## Revisão final D0 — especialização (08/12/2026)
+
+- O proprietário solicitou especialistas com skills próprias de UX e código. Proposta registrada em [SKILLS_AND_SPECIALISTS](docs/option-c/SKILLS_AND_SPECIALISTS.md): perfil = papel + capacidades + skills versionadas + LLM/harness + ferramentas e limites. Papéis de UX/design, implementação e revisão visual separados conforme risco; revisor independente não escreve código.
+- Código base possui AgentProfile/Assignment, roteamento de capacidades, prompts e evals de equipe; os tipos inspecionados não incluem vínculo explícito a skill/version. Não se confirmou catálogo instalado na VPS nem compatibilidade de carregamento. Nenhuma skill efetivamente criada/instalada nesta fase.
+- Entrada mínima de integração: builder e reviewer, conjunto mínimo de skills aprovado e comprovado no harness; não cadastrar toda equipe nem construir catálogo completo para iniciar. DEC-08 registra a decisão ainda pendente.
+- Revisão final do pacote D0 sob produto, arquitetura e segurança: direção e limites documentados; aprovação do proprietário e preflight/guardião continuam pendentes. Não confundir revisão documental com aceite operacional.
+
 ## Retomada
 
 1. Ler o índice da opção C e fase vigente no plano.

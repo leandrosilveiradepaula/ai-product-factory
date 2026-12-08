@@ -8,13 +8,13 @@ Factory define pedido, prioridade, requisitos, dependências, autorização e pr
 
 ## Envelope de tarefa (proposta v1)
 
-Campos mínimos: `schema_version`, `task_id` estável, `project_id`, `repository`, `target_branch`, `base_sha`, `requirements_ref` e digest/version, `acceptance_criteria`, `allowed_paths`, `protected_paths` ou policy ref, `dependencies`, `priority`, `risk_class`, `policy_version`/digest, `authorization_ref` verificável, validade e condições de revogação, `agent_profile_id`, `review_profile_id`, limites de custo/recursos aprovados e `idempotency_key`. Sem secrets ou payload de produção. ID de tarefa e tentativa separados; reenvio idêntico não cria segunda execução; payload divergente com mesma chave é conflito.
+Campos mínimos: `schema_version`, `task_id` estável, `project_id`, `repository`, `target_branch`, `base_sha`, `requirements_ref` e digest/version, `acceptance_criteria`, `allowed_paths`, `protected_paths` ou policy ref, `dependencies`, `priority`, `risk_class`, `policy_version`/digest, `authorization_ref` verificável, validade e condições de revogação, `agent_profile_id`, `review_profile_id`, versões/digests dos perfis, instruções de papel e skill sets obrigatórios por papel conforme [catálogo](SKILLS_AND_SPECIALISTS.md), limites de custo/recursos aprovados e `idempotency_key`. Sem secrets ou payload de produção. ID de tarefa e tentativa separados; reenvio idêntico não cria segunda execução; payload divergente com mesma chave é conflito.
 
 O contrato deve ter schema e testes no D3; não criar schema executável nesta fase. Autoridade do emissor verificada fora do conteúdo do envelope. Se o transporte for issue GitHub, validar autor/identidade e escopo por política; não confiar em label ou comentário como autorização suficiente. Nenhum modelo pode emitir autorização a si mesmo.
 
 ## Recibo de execução (proposta v1)
 
-`task_id`, idempotency key/digest de entrada, `attempt_id`, `executor_id`, estados/timestamps, modelo/provedor/harness/effort realmente usados por papel, base/candidate/merge SHA quando existirem, paths e digest do diff, PR, checks com ID/conclusão/SHA, review independente com findings e digest, custo/uso (medido/estimado/desconhecido), resultado tipado, bloqueios, próximo passo e prova de merge/release quando observada. Não conter chaves, dados sensíveis ou logs brutos. Projeção na Factory preserva histórico e pode verificar PR/CI diretamente no GitHub.
+`task_id`, idempotency key/digest de entrada, `attempt_id`, `executor_id`, estados/timestamps, modelo/provedor/harness/effort realmente usados por papel, perfil/versão, skill IDs/versões/digests aprovados e efetivamente disponibilizados, ativação observável ou desconhecida, base/candidate/merge SHA quando existirem, paths e digest do diff, PR, checks com ID/conclusão/SHA, review independente com findings e digest, custo/uso (medido/estimado/desconhecido), resultado tipado, bloqueios, próximo passo e prova de merge/release quando observada. Não conter chaves, dados sensíveis ou logs brutos. Projeção na Factory preserva histórico e pode verificar PR/CI diretamente no GitHub.
 
 ## Estado operacional proposto
 

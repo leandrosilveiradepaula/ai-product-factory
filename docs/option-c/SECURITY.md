@@ -16,6 +16,10 @@ Políticas, domínio sensível, testes de caracterização, esquemas de autoriza
 
 A CI deve verificar o diff real inclusive renames, symlinks, novos caminhos, remoções de regressões, origem e SHA; código de candidato não substitui a versão confiável de verificador. Verificar isolamento antes de ativação; documentar limitações de cada CLI/harness. Nunca enfraquecer gate para aprovar a própria integração.
 
+## Skills e cadeia de confiança
+
+Skills são instruções e recursos potencialmente privilegiados. Aceitar somente fonte, versão/digest e conteúdo previamente aprovados; scripts/dependências e referências externas sob revisão e política de egress. Materializar o pacote read-only fora da autoridade de escrita do candidato; não confiar em skill descoberta por conteúdo do repo alterado. O conjunto permitido é a interseção da política, perfil, tarefa e sandbox, nunca o campo allowed-tools ou um pedido do modelo. Revisor sem escrita em código, skills, políticas ou evidências confiáveis. Mudanças de catálogo/skill exigem revisão separada e não alteram tarefa ativa silenciosamente. Ver [SKILLS_AND_SPECIALISTS](SKILLS_AND_SPECIALISTS.md).
+
 ## Gates de produção
 
 Merge de produção da Factory humano. Migration, alteração de políticas/grants/RLS, deploy destrutivo, compra de serviço, custo novo ou expansão de credenciais exigem decisão separada. Produção e SQL financeiro real fora do escopo. Revisor e LLM não concedem aprovação humana.
