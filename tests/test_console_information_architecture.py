@@ -18,12 +18,12 @@ REVIEW=(APP/"projects/new/review/page.tsx").read_text(encoding="utf-8")
 
 
 class ConsoleInformationArchitectureTests(unittest.TestCase):
-    def test_exactly_three_primary_destinations_all_advanced_routes_preserved(self):
+    def test_five_primary_product_areas_and_advanced_routes_are_preserved(self):
         block=NAV.split("const primaryItems=[",1)[1].split("];",1)[0]
-        self.assertEqual(re.findall(r'href:"([^"]+)"',block),["/","/projects","/gates"])
+        self.assertEqual(re.findall(r'href:"([^"]+)"',block),["/","/projects","/queue","/gates","/configuration"])
         advanced=NAV.split("const advancedGroups=[",1)[1].split("];",1)[0]
-        for route in ("/runs","/queue","/agents","/orchestration","/evals",
-                      "/deployments","/usage","/audit","/configuration","/admin/operators"):
+        for route in ("/runs","/agents","/orchestration","/evals",
+                      "/deployments","/usage","/audit","/admin/operators"):
             with self.subTest(route=route):
                 self.assertIn('href:"'+route+'"',advanced)
         self.assertIn("<details key={pathname} className=\"navAdvanced\" open={advancedActive}>",NAV)

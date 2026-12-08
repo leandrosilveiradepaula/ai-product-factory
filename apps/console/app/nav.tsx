@@ -30,11 +30,11 @@ function Icon({name}:{name:IconName}){
 
 // Day-to-day work is product, execution and decisions; diagnostics stay secondary.
 const primaryItems=[
- {href:CONSOLE_AREAS[0].href,label:CONSOLE_AREAS[0].label,icon:"overview" as IconName},
- {href:CONSOLE_AREAS[1].href,label:CONSOLE_AREAS[1].label,icon:"projects" as IconName},
- {href:CONSOLE_AREAS[2].href,label:CONSOLE_AREAS[2].label,icon:"queue" as IconName},
- {href:CONSOLE_AREAS[3].href,label:CONSOLE_AREAS[3].label,icon:"gates" as IconName},
- {href:CONSOLE_AREAS[4].href,label:CONSOLE_AREAS[4].label,icon:"configuration" as IconName},
+ {href:"/",label:CONSOLE_AREAS[0].label,icon:"overview" as IconName},
+ {href:"/projects",label:CONSOLE_AREAS[1].label,icon:"projects" as IconName},
+ {href:"/queue",label:CONSOLE_AREAS[2].label,icon:"queue" as IconName},
+ {href:"/gates",label:CONSOLE_AREAS[3].label,icon:"gates" as IconName},
+ {href:"/configuration",label:CONSOLE_AREAS[4].label,icon:"configuration" as IconName},
 ];
 const advancedGroups=[
  {label:"Detalhes de execução",items:[

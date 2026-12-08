@@ -7,7 +7,6 @@ export default async function Queue(){
  const operational=items.filter(x=>!x.requiresReconciliation);
  const needsReview=items.filter(x=>x.requiresReconciliation);
  const observedRuns=runs.filter(run=>["running","implementing"].includes(run.status));
- const recordedWork=operational.filter(x=>["queued","queued_execution","dispatching","ci_pending","review_ready","preview_ready"].includes(x.status));
  const waitingHuman=operational.filter(x=>x.status.includes("human")||x.status.includes("release")).length;
  const executing=operational.filter(x=>["running","implementing"].includes(x.status)).length;
  const queued=operational.filter(x=>["queued","queued_execution","dispatching"].includes(x.status)).length;
@@ -33,11 +32,11 @@ export default async function Queue(){
   </section>
 
   <section className="section" aria-label="Comandos e trabalho registrados">
-   <SectionHeader title="Comandos e trabalho registrados" action={<span className="muted">{recordedWork.length} aguardando etapa observável · {queued} marcados para despacho · {high} de alta complexidade</span>}/>
+   <SectionHeader title="Comandos e trabalho registrados" action={<span className="muted">{operational.length} registros persistidos · {queued} marcados para despacho · {high} de alta complexidade</span>}/>
    <p className="muted">Estes itens existem na fila, mas não são apresentados como trabalho assumido. Abra o projeto ou a run para confirmar a próxima observação e os gates aplicáveis.</p>
    <div className="table queueTable">
     <div className="tableRow tableHeader"><span>Tarefa / Projeto</span><span>Complexidade</span><span>Estado</span><span>Chave</span><span>Atualizada</span></div>
-    {recordedWork.length===0?<EmptyState>Nenhum comando ou trabalho aguardando despacho, CI, revisão ou Preview foi identificado neste inventário.</EmptyState>:recordedWork.map(x=><div className="tableRow" key={x.id}>
+    {operational.length===0?<EmptyState>Nenhum comando ou trabalho registrado foi identificado neste inventário.</EmptyState>:operational.map(x=><div className="tableRow" key={x.id}>
      <div><strong>{x.title}</strong><div><Link className="muted" href={"/projects/"+x.projectKey}>{x.projectName}</Link></div></div>
      <StatusPill status={x.complexity}/>
      <StatusPill status={x.status}/>
