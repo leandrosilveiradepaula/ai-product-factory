@@ -10,7 +10,7 @@ Detalhar origem/versionamento, backup/restore, estado, credenciais e exclusão d
 
 ## Operação normal
 
-O motor funciona independente de computador/Console. Estado real é obtido por recibos e health de serviço autorizado; GitHub comprova PR/CI/merge, não processo instantâneo, custo ou deploy por si. A Factory pode observar projeções stale com timestamp. Mostrar tarefa, SHA, fase, modelo efetivo, custo medido/estimado, último progresso, impedimento e próxima ação. Monitorando sem trabalho elegível não é falha.
+O motor funciona independente de computador/Console. Estado real é obtido por recibos e health de serviço autorizado; GitHub comprova PR/CI/merge, não processo instantâneo, custo ou deploy por si. A Factory pode observar projeções stale com timestamp. Registrar tarefa, SHA, fase, modelo efetivo, custo medido/estimado, último progresso, impedimento e próxima ação nos recibos e diagnóstico; não despejar esses dados no painel principal. O [contrato da visão operacional mínima](DESIGN_AND_EXPERIENCE.md#visão-operacional-mínima--decisão-do-proprietário-de-08122026) limita o painel a projeto → agentes → PRs com links GitHub e estados verificáveis; detalhes técnicos ficam nas fontes apropriadas. Monitorando sem trabalho elegível não é falha.
 
 ## Incidentes
 

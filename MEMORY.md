@@ -41,6 +41,12 @@
 - Primeira missão proposta OPTC-D3-01: adaptador mínimo lado Factory, inativo por padrão, contrato e testes isolados; D4 prova real separada. Não autorizada nem publicada como issue executável. [Ficha](docs/option-c/FIRST_AGENT_MISSION.md).
 - Quatro minutas instruction-only (integração, verificação de código, fronteiras, review independente), ainda não SKILL.md aprovados/instalados: [minutas](docs/option-c/MINIMUM_SKILLS_DRAFTS.md). Origem/versão instalada e backup/restore do motor ainda a verificar na VPS. Nenhuma alteração fora desta branch documental.
 
+## Decisão de interface — 08/12/2026
+
+- O proprietário prefere a simplicidade do painel dos agentes atuais à interface histórica da Factory: projeto/agente principal com estado agregado, abaixo os especialistas efetivamente configurados com estados Rodando/Aguardando/Parado e PRs com links ao GitHub. Se algum subagente rodar, o projeto estará Rodando. Não incluir métricas, gráficos, Kanban ou detalhes desnecessários nessa visão.
+- Contrato em [DESIGN_AND_EXPERIENCE](docs/option-c/DESIGN_AND_EXPERIENCE.md), FR-14 e AC-21. Como decisões técnicas de apresentação propostas: controlador ativo em espera mantém projeto Rodando, e estado sem evidência é Sem dados; PR compartilhada pode aparecer nos perfis participantes sem autoria inventada. Configurações e gestão continuam separadas. A aparência/código do painel atual não foram inspecionados.
+- Decisão registrada em D0, exclusivamente documental. Implementação visual depois da prova operacional, sem atrasar o primeiro handoff. Nenhum serviço ou UI modificado.
+
 ## Retomada
 
 1. Ler o índice da opção C e fase vigente no plano.
