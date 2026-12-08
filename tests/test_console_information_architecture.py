@@ -83,6 +83,17 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertNotIn('Progresso pelas 5 macroetapas',PROJECTS)
         self.assertIn('href="/projects/new"',PROJECTS)
 
+    def test_portfolio_filters_only_project_records_without_mutation(self):
+        for required in ('const shownProjects=d.projects.filter(project=>{',
+                         'method="GET" role="search" aria-label="Filtrar produtos"',
+                         'name="q"', 'name="status"',
+                         'Nenhum produto corresponde aos filtros atuais',
+                         'Os dados do Control Plane não foram alterados.',
+                         'href="/projects">Limpar filtros'):
+            with self.subTest(required=required):
+                self.assertIn(required,PROJECTS)
+        self.assertNotIn('onClick=',PROJECTS)
+
     def test_project_actions_are_conditional_and_all_security_surfaces_retained(self):
         self.assertIn('className="projectMoreActions"',PROJECT)
         self.assertIn('<summary>Mais opções</summary>',PROJECT)
