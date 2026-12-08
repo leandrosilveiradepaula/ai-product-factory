@@ -20,6 +20,10 @@ Factory planeja produto e governa o trabalho; motor residente aceita tarefas aut
 
 D1–D6 não iniciadas. O [checklist R0–R3](docs/option-c/ONBOARDING_CHECKLIST.md) separa aprovação documental, transição do guardião, preflight do motor e entrada isolada. Não há caminho de bypass para D1. O [protocolo de trabalho](docs/option-c/WORK_ITEM_PROTOCOL.md) e [matriz de aceite](docs/option-c/ACCEPTANCE_SCENARIOS.md) orientam cada fase. A equipe mínima para a primeira entrega é builder de integração + revisor independente, com skills mínimas verificadas, CI determinística e plano existente. O catálogo completo não é precondição. Ver [skills e especialistas](docs/option-c/SKILLS_AND_SPECIALISTS.md). O piloto e modelos concretos não foram selecionados; não inventar projeto descartável. Não expandir o escopo durante uma tarefa. Trabalhar em blocos completos até o gate de risco real; dentro de uma fase, tarefas independentes continuam.
 
+## Preparação para início (D0)
+
+[Plano pré-cadastro](docs/option-c/PRE_INSTALLATION_PLAN.md) registra a proteção efetiva da main e o impedimento de governança; [primeira missão OPTC-D3-01](docs/option-c/FIRST_AGENT_MISSION.md) detalha o candidato inicial do lado Factory, ainda não autorizado; [minutas de skills](docs/option-c/MINIMUM_SKILLS_DRAFTS.md) preparam builder/reviewer. Não abrir issue executável, instalar skill ou ativar agente antes de R0–R3. D4 é prova operacional distinta de D3.
+
 ## Critérios e backlog
 
 - [Requisitos e aceite](docs/option-c/REQUIREMENTS_AND_ACCEPTANCE.md) define a matriz e o backlog inicial por ID.

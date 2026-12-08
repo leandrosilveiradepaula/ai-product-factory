@@ -14,6 +14,8 @@ No código atual, `scripts/check_block1_focus.py` aceita apenas B1–B4, intents
 
 Procedimento futuro: o proprietário aprova a direção e uma mudança de governança delimitada; revisar regrasets/workflows efetivos e identificar caminho legítimo de aprovação pela política vigente. Se não houver, registrar a dependência de decisão administrativa explícita sobre transição controlada, limitada à mudança, com verificação independente e gate humano. Não usar metadata falsa, exceção de "incidente" fictício, push direto, force, retirada geral de checks ou auto-merge. Preservar validação de repo/origem/SHA/diff, escopo, fronteiras protegidas, gates humanos e segurança. Testar casos negativos, manter rastreabilidade dos antigos 19 critérios, sem declará-los aprovados. Depois de governança e documentação efetivamente aprovadas/ativas, reconciliar a main e o contrato fixado que será entregue ao agente.
 
+A leitura efetiva em 08/12/2026 confirmou ruleset #24457514 ativo, checks test/factory-acceptance estritos e bypass vazio. Ver [plano pré-cadastro e evidências](PRE_INSTALLATION_PLAN.md). A proposta de primeira missão está em [OPTC-D3-01](FIRST_AGENT_MISSION.md), sem autorização/issue operacional; a transição administrativa ainda não está resolvida.
+
 ## R2 — inventário read-only e recuperabilidade (D2)
 
 | Verificação | Evidência necessária antes de admitir trabalho |

@@ -24,6 +24,9 @@
 | Mapa inicial de regras e fronteiras legadas | [DOMAIN_AND_LEGACY_MAP](DOMAIN_AND_LEGACY_MAP.md) |
 | Checklist pré-cadastro e decisões pendentes | [ONBOARDING_CHECKLIST](ONBOARDING_CHECKLIST.md) |
 | Cenários verificáveis de aceitação | [ACCEPTANCE_SCENARIOS](ACCEPTANCE_SCENARIOS.md) |
+| Evidências de governança e preparação pré-cadastro | [PRE_INSTALLATION_PLAN](PRE_INSTALLATION_PLAN.md) |
+| Primeira missão proposta, ainda não executável | [FIRST_AGENT_MISSION](FIRST_AGENT_MISSION.md) |
+| Minutas das skills iniciais, não instaláveis | [MINIMUM_SKILLS_DRAFTS](MINIMUM_SKILLS_DRAFTS.md) |
 
 ## Como ler o acervo anterior
 

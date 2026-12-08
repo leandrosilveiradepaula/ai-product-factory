@@ -35,6 +35,12 @@
 - Entrada mínima de integração: builder e reviewer, conjunto mínimo de skills aprovado e comprovado no harness; não cadastrar toda equipe nem construir catálogo completo para iniciar. DEC-08 registra a decisão ainda pendente.
 - Revisão final do pacote D0 sob produto, arquitetura e segurança: direção e limites documentados; aprovação do proprietário e preflight/guardião continuam pendentes. Não confundir revisão documental com aceite operacional.
 
+## Preparação pré-cadastro — 08/12/2026
+
+- Ruleset #24457514 ativo na main: PR obrigatório, checks estritos test/factory-acceptance, sem bypass; zero aprovações exigidas no ruleset, logo política/credenciais e gate humano continuam necessários. CI validate #47460061402 success no SHA base histórico; guardião não admite documentação-only advance. Não há caminho de transição administrativa comprovado. Ver [plano](docs/option-c/PRE_INSTALLATION_PLAN.md).
+- Primeira missão proposta OPTC-D3-01: adaptador mínimo lado Factory, inativo por padrão, contrato e testes isolados; D4 prova real separada. Não autorizada nem publicada como issue executável. [Ficha](docs/option-c/FIRST_AGENT_MISSION.md).
+- Quatro minutas instruction-only (integração, verificação de código, fronteiras, review independente), ainda não SKILL.md aprovados/instalados: [minutas](docs/option-c/MINIMUM_SKILLS_DRAFTS.md). Origem/versão instalada e backup/restore do motor ainda a verificar na VPS. Nenhuma alteração fora desta branch documental.
+
 ## Retomada
 
 1. Ler o índice da opção C e fase vigente no plano.
