@@ -1305,6 +1305,7 @@ html[data-theme="light"]{--c2-canvas:#f5f7fb;--c2-panel:#fff;--c2-panel-raised:#
 .consoleShell{background:var(--c2-canvas)}.sidebar{background:var(--c2-panel)}
 .card,.workspaceCanvas,.factoryCertification,.homeFocus,.homeSummaryItem,.operationalStat,.projectCard,.homeProjectCard{background:var(--c2-panel-raised)}
 .navItem.active{background:#273b5d}.projectWorkspaceTabs{background:#101a2d}.workspaceCanvas{background:var(--c2-panel-raised)}.canvasViewport{background:#0d1728}
+.projectWorkspaceTabs a[aria-current="location"]{background:#4338ca;color:#fff;box-shadow:inset 0 0 0 1px #a5b4fc}.projectWorkspaceTabs a[aria-current="location"]:focus-visible{outline:3px solid var(--c2-focus);outline-offset:2px}
 html[data-theme="light"] .consoleShell{background:var(--c2-canvas)}html[data-theme="light"] .sidebar{background:var(--c2-panel)}html[data-theme="light"] .card,html[data-theme="light"] .workspaceCanvas,html[data-theme="light"] .factoryCertification,html[data-theme="light"] .homeFocus,html[data-theme="light"] .homeSummaryItem,html[data-theme="light"] .operationalStat,html[data-theme="light"] .projectCard,html[data-theme="light"] .homeProjectCard{background:var(--c2-panel-raised)}
 html[data-theme="light"] .navItem.active{background:#e5e7ff}html[data-theme="light"] .projectWorkspaceTabs{background:#fff}html[data-theme="light"] .canvasViewport{background:#f8faff}
 

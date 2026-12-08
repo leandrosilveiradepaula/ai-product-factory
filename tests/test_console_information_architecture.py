@@ -10,6 +10,7 @@ SHELL=(APP/"shell.tsx").read_text(encoding="utf-8")
 HOME=(APP/"page.tsx").read_text(encoding="utf-8")
 PROJECTS=(APP/"projects/page.tsx").read_text(encoding="utf-8")
 PROJECT=(APP/"projects/[key]/page.tsx").read_text(encoding="utf-8")
+WORKSPACE_NAV=(APP/"projects/[key]/workspace-navigation.tsx").read_text(encoding="utf-8")
 CSS=(APP/"globals.css").read_text(encoding="utf-8")
 INVENTORY=(ROOT/"apps/console/lib/operational-health-inventory.ts").read_text(encoding="utf-8")
 CONTROL_PLANE=(ROOT/"apps/console/lib/control-plane.ts").read_text(encoding="utf-8")
@@ -125,14 +126,19 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertIn('A Factory não infere prontidão a partir de CI, Preview, release ou ausência de issues',PROJECT)
 
     def test_workspace_navigation_targets_exist_even_without_optional_project_records(self):
-        for required in ('href="#project-control"', 'href="#workspace-canvas-title"',
-                         'href="#technical-pendencies"', 'href="#preview-policy"',
-                         'href="#project-history"', 'href="#project-integrations"',
+        for required in ('id:"project-control"', 'id:"workspace-canvas-title"',
+                         'id:"technical-pendencies"', 'id:"preview-policy"',
+                         'id:"project-history"', 'id:"project-integrations"',
                          'id="technical-pendencies"', 'id="project-history"',
                          'id="project-integrations"'):
             with self.subTest(required=required):
-                self.assertIn(required,PROJECT)
+                self.assertIn(required,WORKSPACE_NAV if required.startswith('id:"') else PROJECT)
         self.assertIn('Requisitos formais não estão expostos neste inventário.',PROJECT)
+        for required in ('IntersectionObserver', 'window.addEventListener("hashchange",syncHash)',
+                         'aria-current={current===section.id?"location":undefined}',
+                         'role="status" aria-live="polite"'):
+            with self.subTest(required=required):
+                self.assertIn(required,WORKSPACE_NAV)
 
     def test_intake_shows_prompt_first_without_duplicate_users_field(self):
         self.assertIn('className="intakeSteps"',NEW_PROJECT)

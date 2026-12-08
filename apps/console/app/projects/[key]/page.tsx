@@ -13,6 +13,7 @@ import {getProjectControlWakeStatus} from "../../../lib/project-control-wake-out
 import {requireConsoleOperator} from "../../../lib/auth-server";
 import {ActionLink,EmptyState,humanizeStatus,MetricCard,PageHeader,SectionHeader,StatusPill} from "../../ui";
 import {ProductWorkspaceCanvas} from "./workspace-canvas";
+import {WorkspaceNavigation} from "./workspace-navigation";
 
 const stages=["discovery","specification","planning","implementation","review","validation","preview","human_gate","release","operations"];
 const stageLabels=["Descoberta","Especificação","Plano","Implementação","Revisão","Testes / Avaliações","Prévia","Aprovação","Liberação","Operação"];
@@ -230,9 +231,7 @@ export default async function Project({params,searchParams}:{params:Promise<{key
    </form>
   </div>:null}
   <PageHeader eyebrow="Projeto" title={p.name} subtitle={p.repository||p.key} actions={<>{executionControl.state==="running"?<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded||canRecover?"secondary":"primary"}>Solicitar alteração</ActionLink>:null}<details className="projectMoreActions"><summary>Mais opções</summary><div className="projectMoreActionsMenu"><ActionLink href="/queue">Ver fila de trabalho</ActionLink>{p.kind==="existing"&&executionControl.state==="running"?<form action={reconcileProject}><input type="hidden" name="project_key" value={p.key}/><button type="submit" className="linkButton">Reconciliar projeto</button></form>:null}</div></details></>}/>
-  <nav className="projectWorkspaceTabs" aria-label="Áreas do workspace do produto">
-   <a href="#project-control">Visão geral</a><a href="#workspace-canvas-title">Canvas</a><a href="#technical-pendencies">Requisitos</a><a href="#preview-policy">Entregas</a><a href="#project-history">Histórico</a><a href="#project-integrations">Configurações</a>
-  </nav>
+  <WorkspaceNavigation/>
   <section className="section" id="project-control" aria-label="Controle de execução do projeto" data-control-state={executionControl.state} data-work-observation={workObservation} data-recovery-eligibility={recoveryEligibility.status}>
    <div className="card denseStack"><strong>Execução do projeto: {executionControl.state==="draft"?"Não iniciado":executionControl.state==="running"?(workObservation==="running"?"Desenvolvendo":workObservation==="recorded"?"Pedido na fila":canRecover?"Desenvolvimento interrompido":workObservation==="idle"?"Sem execução ativa":"Execução não verificável"):executionControl.state==="pausing"?"Pausando":executionControl.state==="paused"?"Pausado":executionControl.state==="stopping"?"Parando":executionControl.state==="unavailable"?"Aguardando ativação segura":"Parado"}</strong>
     <p>{workObservation==="running"?"Existe trabalho assumido por um worker.":workObservation==="recorded"?"O pedido foi registrado, mas ainda não foi assumido.":workObservation==="unavailable"?"O estado do worker não pôde ser confirmado.":"Nenhuma execução ativa foi comprovada nesta consulta."}</p>
