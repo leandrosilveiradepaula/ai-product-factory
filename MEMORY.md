@@ -61,3 +61,11 @@
 4. Preservar o histórico de decisões em ADRs; atualização de MEMORY deve indicar data e fonte, sem reescrever fatos.
 
 Histórico anterior integral: [MEMORY.md no SHA base](https://github.com/leandrosilveiradepaula/ai-product-factory/tree/4377ca195a8ba6fd3992227bd3b357e2332ab19d/MEMORY.md). O estado de cada produto gerenciado continua em `.factory/` conforme [PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md), sem secrets.
+
+## Decisão do proprietário — DEC-01 (08/12/2026, 18h52 BRT)
+
+Registro da autorização explícita recebida do proprietário no chat do projeto Factory+Agent, vinculada ao pacote documental imutável `718ca1a5e0f80bbc830e7235bb5e945350ff6ded`:
+
+> Autorizo o pacote documental da Opção C no commit 718ca1a5e0f80bbc830e7235bb5e945350ff6ded, o encerramento da fase D0, a preparação da fase D1 e a inspeção da VPS em modo somente leitura.
+
+DEC-01 aprovado; D0 encerrada do ponto de vista documental. D1 em preparação, sem autorização para aplicar mudança protegida de guardião, ruleset, workflow ou credenciais. Inspeção read-only autorizada; cadastro, Start, gasto, escolha de modelos/skills, merge, deploy e outras mutações continuam sujeitos aos gates específicos. A main verificada permanece `4377ca195a8ba6fd3992227bd3b357e2332ab19d`; seu guardião executável continua vigente. O presente registro acrescenta a decisão sem modificar o conteúdo normativo do pacote aprovado e não é autorização operacional para o motor.
