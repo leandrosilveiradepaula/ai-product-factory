@@ -31,10 +31,10 @@ export default async function Configuration({searchParams}:{searchParams:Promise
     <div className="card" id="modelos">
      <div className="panelHeading"><strong>Política de provedores</strong><StatusPill status={c.controlPlaneConfigured?"healthy":"blocked"} label={c.controlPlaneConfigured?"Control Plane pronto":"Control Plane ausente"}/></div>
      <div className="configRows">
-      <div><span>Primary model</span><strong>API key explícita</strong><small>execução paga limitada por budget e ledger</small></div>
-      <div><span>Codex</span><strong>desligado</strong><small>auth automática ainda depende de gate externo</small></div>
-      <div><span>Cross-repo</span><strong>credencial explícita</strong><small>falha fechada sem credencial cross-repo explícita</small></div>
-      <div><span>Release</span><strong>humano</strong><small>nenhuma capacidade de auto-merge</small></div>
+      <div><span>Modelo principal</span><strong>Política financeira abaixo</strong><small>o estado de credencial não é exposto no Console; custo pago sem ledger válido bloqueia</small></div>
+      <div><span>Codex</span><strong>Rota condicionada</strong><small>uma execução só é elegível quando a autorização e a evidência durável existem</small></div>
+      <div><span>Cross-repo</span><strong>Verificação por projeto</strong><small>sem evidência de instalação e capacidade, o acesso permanece bloqueado</small></div>
+      <div><span>Release</span><strong>Decisão humana explícita</strong><small>o Console não declara que existe candidato liberável sem recibo de gate e SHA exato</small></div>
      </div>
     </div>
 
@@ -48,7 +48,7 @@ export default async function Configuration({searchParams}:{searchParams:Promise
     </div>
 
     <div className="card" id="preview">
-     <div className="panelHeading"><strong>Política de Preview</strong><StatusPill status="active" label="fail-closed"/></div>
+     <div className="panelHeading"><strong>Política de Preview</strong><StatusPill status="unverified" label="verificar por projeto"/></div>
      <p className="muted">Preview só é obrigatório quando a política do projeto e os paths alterados o exigem. Quando não for aplicável, a Factory registra a não aplicabilidade como evidência durável.</p>
      <div className="compactList">
       {c.projects.map(p=><div className="compactRow" key={p.key}><span>{p.name}</span><span className="muted">{previewLabel(p.manifest)}</span></div>)}
@@ -58,7 +58,7 @@ export default async function Configuration({searchParams}:{searchParams:Promise
 
    <aside className="denseStack">
     <div className="card" id="governanca">
-     <div className="panelHeading"><strong>Invariantes</strong><StatusPill status="active" label="enforced"/></div>
+     <div className="panelHeading"><strong>Invariantes de operação</strong><StatusPill status="unverified" label="regras, não telemetria"/></div>
      <div className="compactList">
       <div className="compactRow"><span>Auto-merge</span><span className="muted">proibido</span></div>
       <div className="compactRow"><span>Preview sem política</span><span className="muted">fail-closed</span></div>
