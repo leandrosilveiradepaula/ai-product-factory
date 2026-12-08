@@ -1,11 +1,13 @@
 import Link from "next/link";
-import {getWorkQueue} from "../../lib/control-plane";
+import {getOperationsHealth,getRuns,getWorkQueue} from "../../lib/control-plane";
 import {ActionLink,EmptyState,PageHeader,SectionHeader,StatusPill} from "../ui";
 
 export default async function Queue(){
- const items=await getWorkQueue();
+ const [items,runs,health]=await Promise.all([getWorkQueue(),getRuns(16),getOperationsHealth()]);
  const operational=items.filter(x=>!x.requiresReconciliation);
  const needsReview=items.filter(x=>x.requiresReconciliation);
+ const observedRuns=runs.filter(run=>["running","implementing"].includes(run.status));
+ const recordedWork=operational.filter(x=>["queued","queued_execution","dispatching","ci_pending","review_ready","preview_ready"].includes(x.status));
  const waitingHuman=operational.filter(x=>x.status.includes("human")||x.status.includes("release")).length;
  const executing=operational.filter(x=>["running","implementing"].includes(x.status)).length;
  const queued=operational.filter(x=>["queued","queued_execution","dispatching"].includes(x.status)).length;
@@ -13,17 +15,29 @@ export default async function Queue(){
  return <>
   <PageHeader eyebrow="Execução" title="Central de execução" subtitle="Acompanhe o trabalho real, o que está aguardando uma decisão e itens que exigem reconciliação. Estar na fila não significa execução observada." actions={<><ActionLink href="/projects/new" variant="secondary">Novo projeto</ActionLink>{waitingHuman>0?<ActionLink href="/gates" variant="primary">Revisar decisões</ActionLink>:null}</>}/>
   <div className="operationalStrip">
-   <div className="operationalStat"><span>Trabalho operacional</span><strong>{operational.length}</strong><small>itens que ainda exigem verificação dos gates</small></div>
-   <div className="operationalStat"><span>Em execução</span><strong>{executing}</strong><small>estado registrado, não prova worker ativo</small></div>
+   <div className="operationalStat"><span>Trabalho registrado</span><strong>{operational.length}</strong><small>itens persistidos na fila</small></div>
+   <div className="operationalStat"><span>Runs observadas</span><strong>{observedRuns.length}</strong><small>{health.expiredLeases?health.expiredLeases+" lease(s) vencida(s)":"sem lease vencida no resumo"}</small></div>
    <div className="operationalStat warning"><span>Aguardando humano</span><strong>{waitingHuman}</strong><small>autoridade de decisão</small></div>
    <div className="operationalStat warning"><span>Para conciliar</span><strong>{needsReview.length}</strong><small>filhos de tarefas-pai encerradas</small></div>
   </div>
 
-  <section className="section">
-   <SectionHeader title="Trabalho em andamento" action={<span className="muted">{queued} marcados para despacho · {high} de alta complexidade</span>}/>
+  <section className="section" aria-labelledby="observed-runs-title">
+   <SectionHeader title="Execuções observadas" action={<span className="muted">{observedRuns.length} com estado de execução registrado</span>}/>
+   <p className="muted">Uma run com estado registrado não é, por si só, prova de progresso. Lease e horário abaixo são fatos do Control Plane; ausência deles permanece explícita.</p>
+   <div className="table queueTable">
+    <div className="tableRow tableHeader"><span>Execução / tarefa</span><span>Rota e estado</span><span>Lease</span><span>Último registro</span></div>
+    {observedRuns.length===0?<EmptyState>Nenhuma execução com estado running ou implementing foi observada nesta consulta.</EmptyState>:observedRuns.map(run=><Link className="tableRow" href={"/runs/"+run.id} key={run.id}>
+     <div><strong>{run.taskTitle}</strong><div className="muted mono">{run.id.slice(0,12)}</div></div><div><StatusPill status={run.route||"unrouted"}/><div style={{marginTop:6}}><StatusPill status={run.status}/></div></div><span className="muted">{run.leaseOwner?run.leaseOwner+(run.leaseExpiresAt?" · expira "+new Date(run.leaseExpiresAt).toLocaleString("pt-BR"):""):"Nenhuma lease registrada"}</span><span className="muted">Criada em {new Date(run.createdAt).toLocaleString("pt-BR")}</span>
+    </Link>)}
+   </div>
+  </section>
+
+  <section className="section" aria-labelledby="recorded-work-title">
+   <SectionHeader title="Comandos e trabalho registrados" action={<span className="muted">{recordedWork.length} aguardando etapa observável · {queued} marcados para despacho · {high} de alta complexidade</span>}/>
+   <p className="muted">Estes itens existem na fila, mas não são apresentados como trabalho assumido. Abra o projeto ou a run para confirmar a próxima observação e os gates aplicáveis.</p>
    <div className="table queueTable">
     <div className="tableRow tableHeader"><span>Tarefa / Projeto</span><span>Complexidade</span><span>Estado</span><span>Chave</span><span>Atualizada</span></div>
-    {operational.length===0?<EmptyState>Nenhum trabalho operacional identificado neste inventário. Verifique também os itens para conciliar abaixo.</EmptyState>:operational.map(x=><div className="tableRow" key={x.id}>
+    {recordedWork.length===0?<EmptyState>Nenhum comando ou trabalho aguardando despacho, CI, revisão ou Preview foi identificado neste inventário.</EmptyState>:recordedWork.map(x=><div className="tableRow" key={x.id}>
      <div><strong>{x.title}</strong><div><Link className="muted" href={"/projects/"+x.projectKey}>{x.projectName}</Link></div></div>
      <StatusPill status={x.complexity}/>
      <StatusPill status={x.status}/>
