@@ -48,11 +48,11 @@ export function ProductWorkspaceCanvas({projectName,tasks,events,inventory}:{pro
     <a href="#preview-policy"><span>Entregas</span><strong>{inventory.deployments+" implantação"+(inventory.deployments===1?"":"ões")}</strong><small>{inventory.previewEvidence||inventory.evaluations+" avaliação"+(inventory.evaluations===1?"":"ões")+" registradas"}</small></a>
     <a href="#project-history"><span>Histórico</span><strong>{inventory.historyEvents+" evento"+(inventory.historyEvents===1?"":"s")}</strong><small>{inventory.requests+" pedido"+(inventory.requests===1?"":"s")+" registrado"+(inventory.requests===1?"":"s")}</small></a>
    </nav>
-   <div className="workspaceEvidencePanels" aria-label="Evidências do produto">
+   <section className="workspaceEvidencePanels" aria-labelledby="workspace-evidence-heading"><h3 id="workspace-evidence-heading" className="visuallyHiddenStatus">Evidências do produto</h3>
     <section><span className="detailLabel">Requisitos</span><strong>{inventory.pendingTasks===null?"Inventário indisponível":inventory.pendingTasks?inventory.pendingTasks+" pendência"+(inventory.pendingTasks===1?"":"s"):"Sem pendências abertas"}</strong><p>Dependências, módulos e requisitos formais só aparecem quando persistidos.</p></section>
     <section><span className="detailLabel">Entregas</span><strong>{inventory.deployments+" implantação"+(inventory.deployments===1?"":"ões")}</strong><p>{inventory.previewEvidence?"Preview comprovado: "+inventory.previewEvidence:inventory.evaluations+" avaliação"+(inventory.evaluations===1?"":"ões")+" registrada"+(inventory.evaluations===1?"":"s")+"; Preview não comprovado aqui."}</p></section>
     <section><span className="detailLabel">Histórico</span><strong>{inventory.historyEvents+" evento"+(inventory.historyEvents===1?"":"s")}</strong><p>{events.length?"Último registro: "+events[0].title:"Nenhum evento operacional registrado."}</p></section>
-   </div>
+   </section>
    <section className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
    <div><span>Registradas</span><strong>{tasks.length}</strong><small>tarefas no Control Plane</small></div>
    {statusTotals.map(item=><button type="button" key={item.status} className={filter===item.status?"selected":""} onClick={()=>setFilter(item.status)}><span>{humanizeStatus(item.status)}</span><strong>{item.count}</strong><small>filtrar estado</small></button>)}
