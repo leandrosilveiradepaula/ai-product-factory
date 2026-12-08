@@ -33,7 +33,7 @@ Leia também [MEMORY.md](MEMORY.md). Reconciliar fatos atuais com GitHub e evid�
 
 ## Retomada e relatório
 
-Antes de trabalhar: ler contrato/versões, identificar fase e tarefa autorizada, confirmar único executor e SHA base. Depois: registrar resultado e evidências, riscos, pendências e próxima tarefa elegível. Pedir ação humana somente diante de dependência real. Se o proprietário disser "prossiga", continuar a fase aprovada, não iniciar outra.
+Antes de trabalhar: ler contrato/versões, identificar fase e tarefa autorizada, confirmar único executor e SHA base. Toda tarefa segue a [Definition of Ready e protocolo de trabalho](docs/option-c/WORK_ITEM_PROTOCOL.md). [Checklist de cadastro](docs/option-c/ONBOARDING_CHECKLIST.md) e [matriz de aceitação](docs/option-c/ACCEPTANCE_SCENARIOS.md) definem precondições e evidências, não autorizações. A branch documental não revoga o guardião ou o AGENTS da main até uma transição aprovada e verificável. Depois: registrar resultado e evidências, riscos, pendências e próxima tarefa elegível. Pedir ação humana somente diante de dependência real. Se o proprietário disser "prossiga", continuar a fase aprovada, não iniciar outra.
 
 ## Histórico
 

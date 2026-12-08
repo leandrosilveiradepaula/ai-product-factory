@@ -25,6 +25,12 @@ Status D0. IDs vinculam tarefa, regra, teste e recibo. Não transformar esta lis
 
 Mapeamento: FR-01/02/03/06/07/10 → BR-01/02/03/04/05; FR-04/05/09 → BR-07/09/10; FR-08 → BR-05/06/08/12; FR-11/12 → BR-11/12; NFRs → BR-06/13/14/15 e demais aplicáveis.
 
+## Limites de produto e casos de uso
+
+A Factory tem como finalidade desenvolver/evoluir produtos reais sob direção do proprietário: intake e entendimento, especificação e arquitetura, backlog, execução delegada, revisão/aceite, release conforme risco e acompanhamento. Projetos existentes e greenfield são fluxos distintos; descoberta e planejamento de greenfield exigem autorização legítima do alvo. O usuário/operador decide produto, regras, prioridades, modelos, orçamento e gates de alto risco; planejador transforma intenção em tarefas; executor realiza trabalho; revisor avalia; controller faz decisões mecânicas e reconciliação. Isso não implica novos papéis de Auth/RBAC neste momento.
+
+Não objetivos da primeira integração: reescrever a Factory, migrar todo código para novas pastas, converter CRM/Financeiro em pilotos concorrentes, automatizar merge produtivo, substituir Supabase ou GitHub, criar microsserviços, implementar catálogo completo de LLMs, redesign ou perseguir 19/19 como condição prévia ao handoff. Manter proteção, documentação de produto e evidências existentes. As entregas são guiadas por [Definition of Ready](WORK_ITEM_PROTOCOL.md) e casos de [aceitação](ACCEPTANCE_SCENARIOS.md).
+
 ## Backlog autorizado nesta fase
 
 - D0-01: consolidar mandato, arquitetura, regras e segurança.

@@ -22,6 +22,12 @@
 - Cadastro do motor possui proteção contra concorrência com a Factory; não removê-la nesta fase. Identidade e estado do executor legado na VPS devem ser comprovados futuramente.
 - Não se comprovou criação greenfield completa pelos agentes, execução paralela independente dentro de um repo, nem seleção dinâmica de modelos por papel em produção. São requisitos futuros, não entregas.
 
+## Complemento documental — revisão de 08/12/2026
+
+- Adicionados mapa inicial de regras existentes, Definition of Ready, checklist de cadastro/transição e cenários de aceite. Não existe nova aprovação operacional; as decisões pendentes estão no [registro DEC-01–07](docs/option-c/ONBOARDING_CHECKLIST.md).
+- Revisor deve avaliar o candidato integrado final, não só subtarefas; pausa, stop, expiração e revogação são diferentes de indisponibilidade do Console.
+- Não foi comprovada a procedência/versionamento restaurável do motor instalado nem sua compatibilidade com múltiplos modelos. Validar esses pontos em D2/D5 sem alterar os agentes atuais.
+
 ## Retomada
 
 1. Ler o índice da opção C e fase vigente no plano.

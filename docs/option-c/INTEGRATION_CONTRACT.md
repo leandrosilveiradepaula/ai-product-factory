@@ -37,6 +37,10 @@ Estados e transições reais devem mapear os existentes, não criar nova máquin
 - Factory indisponível: motor continua trabalho já admitido válido; persiste recibo/outbox local e entrega depois. Sem novo escopo; revogação/expiração impede novos efeitos quando aplicável. Motor indisponível: Factory não cria segundo executor; reconcilia quando voltar.
 - Reparo limitado conforme política por tarefa, feedback preciso; impedimentos externos/segurança aguardam dependência, outros trabalhos independentes continuam.
 
+## Pausa, parada e autorização offline
+
+Indisponibilidade da Factory não é comando de pausa. Pausa autenticada impede novas claims e deve reconhecer quiescência real; stop/revogação impede novas operações de risco, com reconciliação do que já ocorreu; restart exige geração/versão vigente e não reabre terminal. Reaproveitar semântica existente de project_execution_control. Uma tarefa offline só pode continuar dentro do envelope local verificável, validade e política de efeitos. Não prometer revogação instantânea durante partição de rede: definir validade offline e forma de verificação/fence antes da ativação; efeitos de maior risco exigem autorização atual, na ausência dela negar. Não assumir que cancelar uma chamada já aceita a desfaz. Ao voltar, reconciliar versão/geração, recibos e efeitos sem duplicar. DEC-06/07 no [checklist](ONBOARDING_CHECKLIST.md) permanecem em aberto.
+
 ## Aceite da primeira prova
 
 Um trabalho real autorizado, sem usar CRM/Financeiro como segundo executor, com identidade e escopo exatos, PR e CI/review verificáveis, recibo devolvido, reenvio sem duplicata e recuperação de indisponibilidade controlada sem ampliar permissões. Gate humano de produção preservado. Não exigir greenfield, redesign do Console ou nova certificação global para esta prova.

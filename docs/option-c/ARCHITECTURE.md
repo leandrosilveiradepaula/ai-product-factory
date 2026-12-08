@@ -38,7 +38,7 @@ Domínio e policies são server-side; não são um microsserviço obrigatório. 
 
 ## Estrutura-alvo, não refatoração em massa
 
-Manter `apps/console/`, `src/ai_product_factory/`, `schemas/`, `config/`, `supabase/`, `tests/`. Evolução incremental: `domain/`, `policies/`, `application/`, `contracts/`, `api/`, `infrastructure/`, `integrations/` sob o pacote Python, quando a mudança real justificar. Inventariar e reutilizar antes: `models.py`, `state_machine.py`, `gates.py`, `cost_policy.py`, `release_policy*.py`, `execution_team_planner.py`, `control_plane.py`, `project_memory.py`, `github_rest.py`, `supabase_*.py`. Não declarar mapeamento completo de regras antes de inspeção. TypeScript atual mantém fronteiras do BFF; sem duplicar regras de negócio em TS e Python.
+Manter `apps/console/`, `src/ai_product_factory/`, `schemas/`, `config/`, `supabase/`, `tests/`. Evolução incremental: `domain/`, `policies/`, `application/`, `contracts/`, `api/`, `infrastructure/`, `integrations/` sob o pacote Python, quando a mudança real justificar. Inventariar e reutilizar antes: `models.py`, `state_machine.py`, `gates.py`, `cost_policy.py`, `release_policy*.py`, `execution_team_planner.py`, `control_plane.py`, `project_memory.py`, `github_rest.py`, `supabase_*.py`. Não declarar mapeamento completo de regras antes de inspeção. O [mapa inicial de domínio e legado](DOMAIN_AND_LEGACY_MAP.md) identifica invariantes já observadas e caminhos de proteção, sem movimentação em massa. TypeScript atual mantém fronteiras do BFF; sem duplicar regras de negócio em TS e Python.
 
 O motor residente permanece em ciclo e repositório/artefato próprios; sua localização versionada e governança devem ser confirmadas antes de mudança. Não copiar engine inteiro para a Factory.
 

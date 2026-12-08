@@ -37,6 +37,10 @@ Tela futura de configuração: selecionar provedor, modelo por função, esforç
 4. Achados críticos ou altos aplicáveis bloqueiam; revisão devolve feedback, executor corrige. Novo SHA exige revalidação e revisão. Revisor não escreve patch, altera critérios ou declara release. Divergências de alto risco exigem humano.
 5. Controller aplica gates determinísticos e gate humano existente, observa resultado e registra recibos. Revisão forte não substitui testes nem autorização.
 
+## Revisão de subtarefas e revisão final
+
+A documentação do [Orca — review and fix loops](https://orca.virtuslab.com/stable/authoring/review.html) diferencia revisão durante a execução e revisão de todo o conjunto final. Adotar o princípio, não a implementação: subtarefa pode receber feedback barato e focado; a candidata integrada final exige revisão independente cobrindo todo o diff e interações entre módulos. Se uma única tarefa já constitui o candidato final e foi revisada naquele SHA/escopo, reutilizar seu recibo válido; não chamar o revisor duas vezes por formalidade. Novo SHA ou mudança relevante de contexto invalida a aprovação. Não considerar achado não verificado como resolvido pela palavra do executor. O orçamento deve reservar o review final antes de admitir o trabalho. O revisor precisa ter capacidade e acesso read-only efetivos; restrição apenas por prompt não basta. Nem todos os harnesses aceitam os mesmos modelos, esforço ou limites de ferramenta.
+
 ## Economia mensurável
 
 Custo total por entrega aceita = soma das chamadas de planejamento + execução + reparo + revisão + especialistas, com cache e preços versionados quando disponíveis. Avaliar também tempo, retries, defeitos pós-merge e cobertura de requisitos. Uma LLM barata que exige vários reparos pode custar mais; não presumir ganho. Agrupar correções relacionadas e reutilizar contexto aprovado; evitar rever código inalterado e usar modelos para operações determinísticas. Não otimizar por contagem de tokens isolada.

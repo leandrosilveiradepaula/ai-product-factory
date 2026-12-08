@@ -19,6 +19,10 @@
 | Experiência e design | [DESIGN_AND_EXPERIENCE](DESIGN_AND_EXPERIENCE.md) |
 | Operação, incidentes e rollback | [OPERATIONS](OPERATIONS.md) |
 | Decisão arquitetural | [ADR-001](adr/001-independent-factory-agent-runtime.md) |
+| Preparação das tarefas e handoff | [WORK_ITEM_PROTOCOL](WORK_ITEM_PROTOCOL.md) |
+| Mapa inicial de regras e fronteiras legadas | [DOMAIN_AND_LEGACY_MAP](DOMAIN_AND_LEGACY_MAP.md) |
+| Checklist pré-cadastro e decisões pendentes | [ONBOARDING_CHECKLIST](ONBOARDING_CHECKLIST.md) |
+| Cenários verificáveis de aceitação | [ACCEPTANCE_SCENARIOS](ACCEPTANCE_SCENARIOS.md) |
 
 ## Como ler o acervo anterior
 

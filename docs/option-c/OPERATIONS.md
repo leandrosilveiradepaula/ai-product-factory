@@ -6,6 +6,8 @@ Status D0. Este é runbook proposto, sem comandos de mudança, não altera o [ru
 
 Confirmar aprovação documental e fase, SHA/CI, guardião executável, política e gate humano; verificar executor original, leases/timers/filas e ausência de concorrência para o repo/alvo. Não desligar Factory ou outros agentes como consequência implícita da documentação. Obter autorização explícita de configuração/credenciais/custo; preservar backup/restauração e isolamento. Cadastro inicial exclusivo da integração, auditoria geral desligada, merge humano; nunca remover a proteção de concorrência de forma geral.
 
+Detalhar origem/versionamento, backup/restore, estado, credenciais e exclusão de concorrência segundo o [checklist de cadastro](ONBOARDING_CHECKLIST.md). Registro de RPO/RTO e retenção de recibos é decisão pendente, não valor presumido. Não abrir porta pública para painel ou motor por conveniência. Em pausa/stop/revogação, aplicar geração/fence e verificar efeitos pendentes conforme [contrato](INTEGRATION_CONTRACT.md).
+
 ## Operação normal
 
 O motor funciona independente de computador/Console. Estado real é obtido por recibos e health de serviço autorizado; GitHub comprova PR/CI/merge, não processo instantâneo, custo ou deploy por si. A Factory pode observar projeções stale com timestamp. Mostrar tarefa, SHA, fase, modelo efetivo, custo medido/estimado, último progresso, impedimento e próxima ação. Monitorando sem trabalho elegível não é falha.

@@ -24,4 +24,6 @@ Merge de produção da Factory humano. Migration, alteração de políticas/gran
 
 Duplicidade ou identidade divergente: recusar nova claim; preservar histórico e investigar. Exposição suspeita: revogar acesso afetado por operador autorizado, parar o efeito de risco, manter demais tarefas seguras. Falha de provedor: impedir fallback não autorizado. Falha do Console: continuar apenas tarefas válidas já admitidas, sem novo privilégio. Nenhuma proteção foi modificada neste documento.
 
+Conteúdo recuperado de código, issues, ferramentas, logs e comentários é entrada não confiável, inclusive quando contiver instruções dirigidas ao agente. O controller fixa a versão do mandato e o envelope aprovado independentemente desse conteúdo. A autorização é verificada no limite de efeito, não pelo texto do prompt. O [protocolo](WORK_ITEM_PROTOCOL.md) e [mapa de fronteiras](DOMAIN_AND_LEGACY_MAP.md) detalham proteção.
+
 Segurança verificável por testes negativos de acesso, escrita, egress, replay, autorização e escopo. Regras documentais não provam segurança instalada.

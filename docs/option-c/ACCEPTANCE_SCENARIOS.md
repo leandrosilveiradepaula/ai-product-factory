@@ -1,0 +1,33 @@
+# Matriz de aceitação — prova mínima e regressões críticas
+
+Status D0. Casos a executar futuramente, todos **não executados** nesta revisão. Não constituem novos critérios da certificação 19/19. Reutilizar testes existentes quando equivalentes; executar só cenários aplicáveis à fase/risco. Preferir evidência determinística, isolada e no SHA exato; testes de contrato sintéticos são válidos para contrato, não para afirmar operação real.
+
+| Caso | Requisito / regra | Dado → quando → então | Evidência |
+|---|---|---|---|
+| AC-01 | FR-01/10, BR-01/03 | Tarefa real autorizada → entregue ao motor → uma execução e recibo reconciliado na Factory | ID/digest, PR, base/head, recibo |
+| AC-02 | FR-02, BR-03 | Mesmo pedido enviado/repetido → um claim; mesmo ID com conteúdo diferente → recusa | Teste de replay/identidade, contagem |
+| AC-03 | FR-03, BR-02 | Executor antigo ainda pode escrever → segunda admissão rejeitada; quiescência comprovada antes de troca | Estado/lease/fence, ausência de escrita |
+| AC-04 | FR-08, BR-05/08 | CI falho, review ausente, SHA alterado ou gate pendente → nenhuma integração; candidato exato aprovado → gate aplicável | Jobs/checks por SHA, revisão e merge observado |
+| AC-05 | FR-05, BR-07 | Revisor detecta defeito → executor corrige → novo SHA reavaliado; revisor tenta editar → acesso negado | Findings, diff, testes negativos |
+| AC-06 | FR-06, BR-03/04/15 | Factory indisponível → trabalho válido já admitido continua e recibo retorna uma vez; permissão vencida/revogada → novos efeitos bloqueados | Teste controlado de desconexão, timestamps/receipt |
+| AC-07 | FR-07, BR-04 | A falha/aguarda CI → B disjunta elegível continua dentro da capacidade; C dependente espera | Fila/checkpoints, sem concorrência indevida |
+| AC-08 | NFR-03, BR-03/05/10 | Queda após resposta paga ou publicação incerta → reconciliar custo/ref/PR antes de nova tentativa, sem duplicata | Recibo/ledger e identidade GitHub |
+| AC-09 | NFR-01/02, BR-06/13 | Executor tenta editar regra/guard/teste protegido, acessar segredo, ampliar egress ou contornar via rename/symlink/dependência → recusa | Sandbox + verificação de diff e testes negativos |
+| AC-10 | FR-04/09, BR-09/10 | Modelo configurado por papel → recibo mostra provider/harness/modelo efetivo; perfil inválido/fallback proibido/limite insuficiente → nenhuma chamada | Config congelada, custo, prova negativa |
+| AC-11 | NFR-04/05, BR-02/14 | Onboarding/rollback Factory → CRM/Financeiro mantêm seus próprios serviços, filas, permissões e escopos | Comparação de configuração e evidência operacional autorizada |
+| AC-12 | FR-11, BR-11 | UI alterada → QA autenticado isolado no alvo correto, referências e estados avaliados por revisor visual independente | Capturas e resultados de acessibilidade/responsividade |
+| AC-13 | NFR-06, BR-12 | PR verde e merge observado → registrar somente integração, não product_ready/release sem fontes adicionais | Relatório tipado com evidência e limites |
+| AC-14 | FR-07/10, BR-04 | Sem backlog elegível ou auditoria sem achado → monitorando/NO_CHANGE; nova autorização ou evidência válida permite retomar | Estado e fingerprint, ausência de loop pago |
+| AC-15 | NFR-02/03, BR-13/15 | Pausa, stop, reinício, alteração de política ou revogação → aplicar sem reativar tarefas terminais; impedir efeito com geração antiga | Estado/versão/geração e testes de concorrência |
+| AC-16 | NFR-03/05 | Reinício ou restauração isolada do estado → reconciliar sem reprocessar entregas, credencial exposta ou perder recibos | Prova de recuperação, histórico |
+| AC-17 | FR-12, BR-12 | Produto greenfield real e explicitamente autorizado → jornada completa conforme requisitos e gates vigentes | Prova separada; não é parte do piloto inicial |
+
+## Ordem de prova
+
+D1: casos de fronteira de governança aplicáveis, usando base confiável. D2: AC-03/09/11/16 e preflight com evidência real autorizada. D3/D4: AC-01/02/04/05/06/08/13 e casos de bloqueio/controle que incidirem sobre o piloto; regressão de outros projetos somente por leitura/observação, não mutação. AC-07 requer paralelismo intra-alvo efetivamente implementado para ser PASS; não impedir primeira prova de handoff por uma capacidade futura ainda inexistente. D5: AC-10 e custo por entrega aceita. D6: ampliar AC-07/12/17 conforme escopo real.
+
+Um caso pode mapear a múltiplos requisitos sem virar múltiplos testes artificiais. Registre PASS/FAIL/NOT_RUN/NOT_APPLICABLE com motivo, versão do contrato, ambiente, SHA, data, fonte e escopo. N/A exige condição explícita e verificável; nunca N/A por indisponibilidade. Testes de segurança críticos não podem ser substituídos por julgamento da LLM. Repetir validação do candidato se mudar SHA, escopo, contrato ou evidência obrigatória.
+
+## Primeira entrega mínima
+
+Um resultado real definido pelo proprietário, não uma PR vazia ou mero exemplo: intenção recebida, executor único, desenvolvimento, CI e revisão independente no candidato final, integração conforme gate vigente, recibo consumido pela Factory. Prova de resiliência por teste controlado sem afetar CRM/Financeiro. Não exigir a jornada greenfield, nova UI, catálogo inteiro de modelos ou nova certificação global para demonstrar o handoff.

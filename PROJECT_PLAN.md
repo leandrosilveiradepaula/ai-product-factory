@@ -10,7 +10,7 @@ Factory planeja produto e governa o trabalho; motor residente aceita tarefas aut
 
 | ID | Fase | Entrega e critério de saída | Condição de entrada |
 |---|---|---|---|
-| D0 | Documentação | ADR, arquitetura, regras, segurança, integração, política de modelos, requisitos/aceite, padrões e operações consistentes e revisados pelo proprietário | Autorizada somente documentação |
+| D0 | Documentação | ADR, arquitetura, regras, segurança, integração, política de modelos, requisitos/aceite, protocolo de tarefa, mapa legado, operações e checklist consistentes e revisados pelo proprietário | Autorizada somente documentação |
 | D1 | Compatibilidade de governança | Plano/contrato executável de foco coerente com opção C, sem perda de proteção; tests negativos e revisão humana | Aprovação D0 e autorização específica; não falsificar metadata B1–B4 |
 | D2 | Admissão isolada | Um executor autorizado para a Factory; exclusão mútua comprovada, escopo mínimo, auditoria geral inicialmente desligada, merge humano | D1; operador pode acessar VPS e aprova cadastro/custos/credenciais |
 | D3 | Contrato de entrega | Envio idempotente de tarefa real, registro local, retorno de recibo e reconciliação de GitHub; nenhum novo orquestrador | D2 e tarefa real autorizada; piloto não concorre com agentes existentes |
@@ -18,7 +18,7 @@ Factory planeja produto e governa o trabalho; motor residente aceita tarefas aut
 | D5 | Modelos e equipes | Seleção por papel/projeto/tarefa; modelos econômicos + revisão capaz; orçamento/egress/capacidade verificados, avaliação de custo por entrega aceita | Política aprovada; pode ser incorporada minimamente em D3/D4 se necessária, sem atrasar a prova por catálogo amplo |
 | D6 | Evolução seletiva | Maior paralelismo seguro, UX/QA, gestão e eventualmente greenfield real; desativar redundâncias apenas após equivalência operacional | Evidência D4/D5, plano aprovado, rollback e novo escopo quando necessário |
 
-D1–D6 não iniciadas. O piloto e modelos concretos não foram selecionados; não inventar projeto descartável. Não expandir o escopo durante uma tarefa. Trabalhar em blocos completos até o gate de risco real; dentro de uma fase, tarefas independentes continuam.
+D1–D6 não iniciadas. O [checklist R0–R3](docs/option-c/ONBOARDING_CHECKLIST.md) separa aprovação documental, transição do guardião, preflight do motor e entrada isolada. Não há caminho de bypass para D1. O [protocolo de trabalho](docs/option-c/WORK_ITEM_PROTOCOL.md) e [matriz de aceite](docs/option-c/ACCEPTANCE_SCENARIOS.md) orientam cada fase. O piloto e modelos concretos não foram selecionados; não inventar projeto descartável. Não expandir o escopo durante uma tarefa. Trabalhar em blocos completos até o gate de risco real; dentro de uma fase, tarefas independentes continuam.
 
 ## Critérios e backlog
 
