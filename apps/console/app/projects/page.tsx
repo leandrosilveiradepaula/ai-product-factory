@@ -2,6 +2,7 @@ import Link from "next/link";
 import {cookies} from "next/headers";
 import {getDashboard} from "../../lib/control-plane";
 import {ActionLink,EmptyState,humanizeStatus,PageHeader,StatusPill} from "../ui";
+import {portfolioSignal} from "../console-contract";
 
 const macroStages=[
  {label:"Entender",members:["discovery","specification"]},
@@ -46,13 +47,17 @@ export default async function Projects({searchParams}:{searchParams:Promise<{sup
    {d.projects.length===0?<div className="homeEmptyProject"><EmptyState>Nenhum projeto cadastrado. Inicie um produto ou importe um repositório existente.</EmptyState><ActionLink href="/projects/new" variant="primary">Criar primeiro projeto</ActionLink></div>
    :d.projects.map(p=>{
     const current=macroIndex(p.stage);
+    const signal=portfolioSignal({key:p.key,stage:p.stage,active:p.status==="active",updatedAt:p.updatedAt,repository:p.repository,preview:p.preview});
     return <Link className="card projectCard" href={"/projects/"+p.key} key={p.key}>
      <div className="cardTop"><div><h2 className="cardTitle">{p.name}</h2><p className="cardMeta mono">{p.key}</p></div><StatusPill status={p.status}/></div>
      <div className="projectStageLabel"><span>Etapa registrada</span><strong>{macroLabel(p.stage)}</strong></div>
      <div className="projectMiniRail" role="img" aria-label={current>=0?`Etapa ${current+1} de 5: ${macroLabel(p.stage)}. Indicador de posição, não de prontidão.`:"Etapa ainda não classificada; nenhuma prontidão inferida."}>
       {macroStages.map((step,i)=><span key={step.label} className={i===current?"projectMiniStep current":i<current?"projectMiniStep done":"projectMiniStep"}>{step.label}</span>)}
      </div>
-     <div className="projectCardFooter"><span className="muted">Atualizado em {new Date(p.updatedAt).toLocaleString("pt-BR")}</span><strong className="cardAction">Abrir acompanhamento →</strong></div>
+     <div className="portfolioFacts" aria-label="Sinais verificados do produto">
+      <span>{signal.lastActivity}</span><span>{signal.nextAction}</span><span>{signal.preview}</span>
+     </div>
+     <div className="projectCardFooter"><span className="muted">{p.repository||"Repositório não informado"}</span><strong className="cardAction">Abrir acompanhamento →</strong></div>
     </Link>;
    })}
   </div>

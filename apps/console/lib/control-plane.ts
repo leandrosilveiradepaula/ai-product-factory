@@ -2,7 +2,7 @@ import {createHash} from "crypto";import {requireConsoleAdmin,requireConsoleOper
 import {requestIntakeWorkerWake} from "./intake-worker-wake";
 import {wakeApprovedPlanningDecision} from "./planning-decision-wake";
 import {readCompleteOperationalRows,summarizeOperationalHealth,summarizePortfolioOverview,type PortfolioOverview} from "./operational-health-inventory";import {getSupabaseServerConfig} from "./supabase-server";import {getReleaseMergeReadiness,getReleaseMergeReadinessForPr,type ReleaseMergeReadiness} from "./release-operator";import {getMigrationApplyReadiness} from "./migration-operator";
-export type Project={key:string;name:string;stage:string;status:string;updatedAt:string};
+export type Project={key:string;name:string;stage:string;status:string;updatedAt:string;repository:string|null;preview:{provider:string|null;mode:string|null;required:boolean|null;evidenceSource:string|null;evidenceCommit:string|null}|null};
 export type Dashboard={projects:Project[];activeRuns:number;pendingGates:number;codexCalls:number;modelCalls:number;failedRuns:number};
 function slugify(value:string){return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,64)}
 export async function createProjectIntake(input:{mode:"greenfield"|"existing";name:string;summary:string;repository?:string;users?:string;mustHave?:string;integrations?:string;references?:{kind:"url"|"figma";value:string}[];reportedStage?:string;knownPending?:string;constraints?:string}){await requireConsoleOperator();const cfg=getSupabaseServerConfig();if(!cfg)throw new Error("Control plane credentials are not configured");const projectKey=slugify(input.name);if(!projectKey)throw new Error("Unable to derive project key");const response=await fetch(`${cfg.url}/rest/v1/rpc/factory_create_project_intake`,{method:"POST",headers:{...cfg.headers,"Content-Type":"application/json"},body:JSON.stringify({p_project_key:projectKey,p_name:input.name,p_repository:input.repository||"",p_project_kind:input.mode,p_manifest:{source:"factory-console",autonomy:"default",onboarding_mode:input.mode,references:input.references||[],reported_stage:input.reportedStage||null,reconcile_first:input.mode==="existing"},p_spec:{summary:input.summary,continuation_brief:input.mode==="existing"?input.summary:null,users:input.users||null,must_have:input.mustHave||null,integrations:input.integrations||null,references:input.references||[],reported_stage:input.reportedStage||null,known_pending:input.knownPending||null,constraints:input.constraints||null}}),cache:"no-store"});if(!response.ok){const body=await response.text();if(response.status===409||body.includes("duplicate key"))throw new Error("Já existe um projeto com esse nome/chave.");throw new Error("Não foi possível persistir o intake no Control Plane.");}const id=await response.json();return{projectId:String(id),projectKey};}
@@ -253,7 +253,7 @@ export async function getDashboard():Promise<Dashboard>{
  if(!cfg)throw new Error("Control Plane não configurado.");
  const {url,headers}=cfg;
  const [projects,runs,gates,codex,tools,failed]=await Promise.all([
-  fetch(`${url}/rest/v1/factory_projects?select=project_key,name,lifecycle_stage,is_active,updated_at&order=updated_at.desc`,{headers,cache:"no-store"}),
+  fetch(`${url}/rest/v1/factory_projects?select=project_key,name,repository,lifecycle_stage,is_active,updated_at,manifest&order=updated_at.desc`,{headers,cache:"no-store"}),
   fetch(`${url}/rest/v1/factory_runs?select=status&status=in.(running,implementing,ci_pending,queued)`,{headers,cache:"no-store"}),
   fetch(`${url}/rest/v1/factory_human_gates?select=status&status=eq.pending`,{headers,cache:"no-store"}),
   fetch(`${url}/rest/v1/factory_codex_usage?select=invocation_count`,{headers,cache:"no-store"}),
@@ -262,7 +262,12 @@ export async function getDashboard():Promise<Dashboard>{
  if(!projects.ok)throw new Error("Control plane unavailable");
  const p=await projects.json(); const r=runs.ok?await runs.json():[]; const g=gates.ok?await gates.json():[]; const cx=codex.ok?await codex.json():[]; const t=tools.ok?await tools.json():[]; const f=failed.ok?await failed.json():[];
  return {
-  projects:p.map((x:any)=>({key:x.project_key,name:x.name,stage:x.lifecycle_stage,status:x.is_active?"active":"inactive",updatedAt:x.updated_at})),
+  projects:p.map((x:any)=>{
+   const preview=x.manifest?.preview&&typeof x.manifest.preview==="object"?x.manifest.preview:null;
+   const evidence=preview?.evidence&&typeof preview.evidence==="object"?preview.evidence:null;
+   return {key:x.project_key,name:x.name,repository:x.repository?String(x.repository):null,stage:x.lifecycle_stage,status:x.is_active?"active":"inactive",updatedAt:x.updated_at,
+    preview:preview?{provider:preview.provider?String(preview.provider):null,mode:preview.mode?String(preview.mode):null,required:typeof preview.required==="boolean"?preview.required:null,evidenceSource:evidence?.source?String(evidence.source):null,evidenceCommit:evidence?.commit_sha?String(evidence.commit_sha):null}:null};
+  }),
   activeRuns:r.length,
   pendingGates:g.length,
   codexCalls:cx.reduce((sum:number,x:any)=>sum+Number(x.invocation_count||0),0),

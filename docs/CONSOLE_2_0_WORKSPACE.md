@@ -7,6 +7,8 @@ O workspace em `/projects/[key]` apresenta tarefas e evidências existentes no C
 - Cada card corresponde a uma tarefa persistida.
 - Dependências são descritas como indisponíveis enquanto não houver uma relação durável exposta pelo Control Plane.
 - Estados, datas e evidências recentes vêm das leituras autenticadas já usadas na página do projeto.
+- O portfólio só mostra Preview como evidência quando `manifest.preview.evidence` contém fonte e SHA; uma política configurada, resposta do provedor ou etapa do ciclo não é apresentada como Preview verificado.
+- A próxima ação no portfólio é uma orientação conservadora derivada do controle e da etapa registrados. O detalhe do produto continua sendo a fonte para gates, tarefas e execução observada.
 - O workspace não cria runs, muda orçamento, chama modelos, altera permissões ou libera produção.
 
 ## Tema e acessibilidade
