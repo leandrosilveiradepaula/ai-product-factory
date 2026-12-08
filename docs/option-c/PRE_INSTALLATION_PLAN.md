@@ -34,6 +34,37 @@ Não iniciar cadastro com executor concorrente, fonte instalada sem versão repr
 - [Minuta de skills mínimas](MINIMUM_SKILLS_DRAFTS.md): instruções e casos de validação para builder/reviewer; não são pacotes instaláveis e não são consideradas aprovadas/ativas.
 - Checklist atualizado e documentação consolidada. Nada depende de o operador voltar ao computador para ler ou revisar estes arquivos.
 
+## Retomada única quando o proprietário estiver no computador
+
+A próxima sessão não começa com instalação. Retomar exatamente a branch `docs/option-c-agent-integration-20261208`, reconciliar seu HEAD e a main reais e usar o índice [README](README.md). Não depender de memória do chat, não refazer a documentação, não cadastrar a Factory ou iniciar agentes por antecipação.
+
+| Ordem | Ação | Resultado/limite |
+|---|---|---|
+| 1 | Confirmar aprovação documental DEC-01 no SHA final e autorização do trabalho de D1 | Escopo e direção fixados, nenhuma aprovação implícita de deploy/custos |
+| 2 | Coletar preflight read-only da VPS quando operador tiver acesso; pode ocorrer enquanto D1 é preparado | Inventário de serviços/versões/estado/capacidade, sem secrets nem mutações; lista de lacunas reais |
+| 3 | Resolver a transição legítima de D1 com proprietário/admin, revisão independente e checks mantidos; integrar documentação pelo fluxo normal | Mandato efetivo na main, sem voltar à certificação como prioridade da frente |
+| 4 | Completar precondições R2/R3: origem/restauração do motor, exclusão de escrita concorrente, configuração/skills e modelos compatíveis, custo/egress, tarefa/paths, aprovação de cadastro | Cadastro dedicado, auditoria geral desabilitada, merge humano, sem mudança de CRM/Financeiro |
+| 5 | Autorizar Start e admitir uma tarefa específica OPTC-D3-01 pelo mecanismo existente do motor | Builder e revisor independentes, implementação do adaptador inicialmente inativo e testes isolados; D3 não prova D4 |
+| 6 | Após revisão/gates, comprovar primeira entrega real pela integração (D4) | Recibos, CI/review/SHA, integração conforme gate humano e continuidade/replay comprovados; não iniciar UI antes desta prova |
+
+A primeira inspeção administrativa pode usar comandos read-only de inventário, sem imprimir ambiente, arquivos de chaves ou conteúdo de configuração privada. Exemplos a confirmar no host (não executados nesta sessão):
+
+```bash
+systemctl list-unit-files 'ai-product-factory*' 'infodive-agent-*' 'crm-autonomo*' --no-pager
+systemctl list-units --all 'ai-product-factory*' 'infodive-agent-*' 'crm-autonomo*' --no-pager
+systemctl list-timers --all --no-pager
+nproc
+free -h
+df -h /
+for p in /opt/infodive-agents/engine.py /opt/infodive-agents/primitives.py /opt/infodive-agents/admin.py /opt/crm-autonomo/agent/agent.py /opt/crm-autonomo/agent/campaign.py; do
+  if test -f "$p"; then sha256sum "$p"; fi
+done
+```
+
+Os paths acima são candidatos históricos, não prova de instalação atual. Comparar hashes com artefatos/fonte confiáveis; não ler ou divulgar arquivos de credencial, logs com dados privados ou variáveis de ambiente. Estado de unit não comprova quiescência: usar leases/recibos e controles oficiais disponíveis. Não instalar, reiniciar, parar ou habilitar serviços com base apenas nesta lista. Ausência de arquivo/serviço é lacuna a investigar. Backup/restore, modelo e skill set exigem confirmação adicional; não declarar R2 concluído com este inventário parcial.
+
+**Regra de encerramento D0:** pacote revisado, decisões registradas e branch versionada; aprovação final ainda é do proprietário. Não criar mais documentos ou gates por formalidade. A próxima atividade executável depende de autorização D1 e capacidade administrativa real. 
+
 ## Condições restantes
 
 DEC-01: revisão e aprovação formal do pacote; DEC-02: transição legítima de guardião; DEC-03/04: provenance/quiescência e tarefa real confirmada; DEC-05/08: perfil/LLM, egress, orçamento e skill set efetivos; DEC-06/07: transporte, validade offline e recuperação. Usar a lista única do checklist. Não abrir outras frentes ou criar uma nova certificação documental.

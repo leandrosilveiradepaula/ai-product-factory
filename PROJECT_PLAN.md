@@ -22,7 +22,7 @@ D1–D6 não iniciadas. O [checklist R0–R3](docs/option-c/ONBOARDING_CHECKLIST
 
 ## Preparação para início (D0)
 
-[Plano pré-cadastro](docs/option-c/PRE_INSTALLATION_PLAN.md) registra a proteção efetiva da main e o impedimento de governança; [primeira missão OPTC-D3-01](docs/option-c/FIRST_AGENT_MISSION.md) detalha o candidato inicial do lado Factory, ainda não autorizado; [minutas de skills](docs/option-c/MINIMUM_SKILLS_DRAFTS.md) preparam builder/reviewer. Não abrir issue executável, instalar skill ou ativar agente antes de R0–R3. D4 é prova operacional distinta de D3.
+[Plano pré-cadastro](docs/option-c/PRE_INSTALLATION_PLAN.md) registra a proteção efetiva da main e o impedimento de governança; [primeira missão OPTC-D3-01](docs/option-c/FIRST_AGENT_MISSION.md) detalha o candidato inicial do lado Factory, ainda não autorizado; [minutas de skills](docs/option-c/MINIMUM_SKILLS_DRAFTS.md) preparam builder/reviewer. Não abrir issue executável, instalar skill ou ativar agente antes dos respectivos gates R0–R3. O inventário read-only da VPS pode ocorrer em paralelo à preparação de D1 quando houver acesso, sem antecipar qualquer alteração de D2. A sequência única de retomada consta em PRE_INSTALLATION_PLAN. D4 é prova operacional distinta de D3.
 
 ## Critérios e backlog
 

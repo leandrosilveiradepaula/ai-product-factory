@@ -10,7 +10,7 @@ O planejador prepara um bloco coerente de resultado funcional, não uma lista de
 2. Alvo exato (identidade do repositório, branch, SHA de base), responsável único pela execução, escopo de escrita e caminhos protegidos, dependências e incompatibilidades.
 3. Comportamento atual, comportamento esperado, casos de aceite observáveis e como reproduzir/testar; o que explicitamente não deve mudar.
 4. Risco, permissões, dados/egress, perfis executor/revisor realmente compatíveis, instruções e skills obrigatórias aprovadas e disponíveis na versão do harness, e orçamento autorizado incluindo revisão e reparos. Ver [skills e especialistas](SKILLS_AND_SPECIALISTS.md).
-5. Dependências disponíveis, estratégia de reversão proporcional ao risco e gate humano aplicável.
+5. Dependências identificadas por tarefa/versão e resultado de aceite requerido; antes de claim, evidência de satisfação de cada pré-requisito conforme [contrato de integração](INTEGRATION_CONTRACT.md). Estratégia de reversão proporcional ao risco e gate humano aplicável. Uma tarefa bem especificada pode permanecer na fila aguardando; não confundir preparação com prontidão para executar.
 
 Ausência de um elemento obrigatório torna a tarefa não elegível, com motivo; não impede trabalho independente. Uma dúvida técnica resolvível por leitura/teste não exige nova aprovação. Dúvida material sobre requisito ou autorização exige decisão do proprietário.
 
@@ -23,7 +23,7 @@ Resultado de negócio esperado:
 Comportamento atual e evidência:
 Incluído / explicitamente excluído:
 Repo / branch / SHA / caminhos permitidos e protegidos:
-Dependências / riscos / incompatibilidades:
+Dependências (ID/versão, artefato ou resultado exigido, condição verificável de liberação) / riscos / incompatibilidades:
 Critérios de aceite (Dado / Quando / Então):
 Validação determinística / revisão independente / visual se aplicável:
 Perfis de executor e revisor / skills obrigatórias e versões / política / limite aprovado:
@@ -53,7 +53,7 @@ Agrupar correções da mesma causa em um bloco; não contar commits/PRs como val
 
 ## Estados de produto e tarefas
 
-Distinguir backlog proposto, autorizado/ready, executando, aguardando CI/review, bloqueado/reparo, candidato pronto, integrado, release observado e encerrado; mapeamento real preserva estados existentes. Tarefa dependente não entra enquanto pré-requisitos não atendidos. Um job aguardando CI não ocupa capacidade de coding quando o motor suportar paralelismo seguro. Um candidato novo não pode herdar aprovação de SHA anterior.
+Distinguir backlog proposto, autorizado/ready, executando, aguardando CI/review, bloqueado/reparo, candidato pronto, integrado, release observado e encerrado; mapeamento real preserva estados existentes. Tarefa dependente pode estar registrada/planejada, mas não recebe claim de execução ou chamada de LLM enquanto pré-requisitos não atendidos. Controller libera automaticamente quando a condição versionada estiver comprovada e demais limites válidos; espera por dependência não equivale a parada nem erro. Se houver trabalho independente, selecioná-lo dentro de capacidade e escopo. Um job aguardando CI não ocupa capacidade de coding quando o motor suportar paralelismo seguro. Um candidato novo não pode herdar aprovação de SHA anterior.
 
 ## Controle de mudanças
 

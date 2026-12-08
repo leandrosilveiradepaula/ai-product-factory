@@ -33,6 +33,8 @@ A leitura efetiva em 08/12/2026 confirmou ruleset #24457514 ativo, checks test/f
 
 A versão efetiva do motor não foi inspecionada nesta revisão documental. Se fonte/hashes ou recuperação estiverem ausentes, registrar e resolver antes de cadastrar. Não alterar motor compartilhado que já atende CRM/Financeiro para liberar uma exceção de Factory sem plano independente. Backup/restore e exclusão mútua são condições de entrada, não projetos novos.
 
+O inventário read-only acima pode ser coletado quando houver acesso administrativo, mesmo enquanto D1 aguarda sua transição legítima. Não confundir coleta com admissão, instalação ou autorização para modificar executor.
+
 ## R3 — entrada mínima e piloto
 
 - Somente após R0–R2, aprovação do operador e acesso administrativo real, cadastrar Factory como instância dedicada, escopo mínimo, **auditoria geral desabilitada**, uma tarefa aprovada, builder de integração e revisor independente com skills mínimas verificadas, merge humano. Não entregar credencial da Factory aos agentes atuais, nem usar suas filas.

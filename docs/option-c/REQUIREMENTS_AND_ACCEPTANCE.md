@@ -10,14 +10,14 @@ Status D0. IDs vinculam tarefa, regra, teste e recibo. Não transformar esta lis
 | FR-04 | Perfis de LLM configuráveis | Dois papéis recebem modelos explicitamente selecionados e recibos comprovam modelo efetivo | D5 |
 | FR-05 | Review independente | Revisor read-only distinto reprova defeito, executor repara, novo SHA passa CI e nova revisão | D4–D5 |
 | FR-06 | Continuidade | Durante indisponibilidade controlada da Factory, tarefa já autorizada continua e recibo reconcilia sem duplicata | D4 |
-| FR-07 | Bloqueios isolados | A bloqueada não impede B independente elegível; dependente permanece bloqueada | D4/D6 |
+| FR-07 | Dependências e bloqueios isolados | A bloqueada não impede B independente elegível; C dependente aguarda sem claim/chamada LLM e é liberada automaticamente após evidência válida do pré-requisito; ciclos/incompatibilidades não liberam | D4/D6 |
 | FR-08 | Integração protegida | SHA divergente, CI/review falhos ou gate humano pendente não integram; merge observado reconcilia uma vez | D4 |
 | FR-09 | Custos e limites | Perfis/ledger existentes registram custo por papel/tarefa; teto e fallback não autorizado bloqueiam | D5 |
 | FR-10 | Estado e memória | Requisito, política, tarefa, PR, evidência e decisão são rastreáveis; não reabrir terminal | D3–D4 |
 | FR-11 | Experiência | Mudança de UI futura possui referências, critérios, screenshots reais e QA independente, além de CI | D6 quando aplicável |
 | FR-12 | Greenfield | Jornada de produto real especificamente autorizado, não demo ou tarefa sintética; prova separada | D6, não requisito do primeiro piloto |
 | FR-13 | Especialização por skills | Perfil selecionado resolve skills obrigatórias aprovadas por papel, versões e compatibilidade; recibo registra conjunto efetivo e bloqueia incompatibilidade | D2–D5 |
-| FR-14 | Painel operacional mínimo | Exibir projeto, estado agregado, subagentes reais, estado individual e PRs com links diretos; qualquer subagente rodando implica projeto Rodando; Parado somente com evidência; aguardo e indisponibilidade não simulam execução. Não incluir métricas, logs ou kanban nesta visão | D6, depois da prova operacional |
+| FR-14 | Painel operacional mínimo | Exibir projeto, estado agregado, subagentes reais, estado individual e PRs com links diretos; qualquer subagente rodando implica projeto Rodando; Parado somente com evidência; aguardo por outro agente/CI/gate/ausência de trabalho é normal, com motivo breve quando útil; Parado só após parada/quiescência e Sem dados quando não verificável. Não incluir métricas, logs ou kanban nesta visão | D6, depois da prova operacional |
 | NFR-01 | Domínio protegido | Testes de arquitetura rejeitam dependências proibidas e alteração sensível por executor comum | D1/D3 |
 | NFR-02 | Segurança | Testes negativos de credenciais, egress, tenant, escopo, replay e privilégios; sem segredo nos logs | D2–D5 |
 | NFR-03 | Recuperação | Crash entre publicação/recibo reconcilia sem duplicar PR ou chamada paga | D4 |

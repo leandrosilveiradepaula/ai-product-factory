@@ -1,6 +1,6 @@
 # Primeira missão proposta — integração mínima do lado Factory
 
-ID proposto: OPTC-D3-01. Status: minuta de trabalho, não autorizada para execução, não materializada em issue operacional. Primeiro trabalho de desenvolvimento do agente dedicado, depois de R0–R3/D1–D2. Não usar o agente CRM ou Financeiro para escrever na Factory.
+ID proposto: OPTC-D3-01. Status: minuta de trabalho, não autorizada para execução, não materializada em issue operacional. Primeiro trabalho de desenvolvimento do agente dedicado, depois de R0–R3/D1–D2. Não usar o agente CRM ou Financeiro para escrever na Factory. Após D1/D2 e autorização de Start, a missão é entregue diretamente ao motor dedicado por seu mecanismo de admissão existente; não depende do adaptador que a própria missão vai construir. Se tal admissão ou revisão mínima não estiver disponível, resolver apenas essa precondição sob autorização separada antes de Start.
 
 ## Objetivo funcional
 
@@ -18,7 +18,7 @@ Factory já tem módulos `manual_codex_handoff.py`, `issue_materializer.py`, `au
 - A mudança proposta é código do adaptador, tipos/contrato e testes isolados necessários, nos paths concretos que forem inventariados e autorizados antes da admissão. Não dar permissão ampla a src/, apps/, scripts/ ou tests/ por conveniência.
 - Usar domínio/policies existentes sem alterar suas invariantes. Interface de aplicação recebe intenção autorizada, valida e produz envelope versionado; adaptador traduz contrato; recibo de execução é validado e mapeado para projeção de estado. A integração não se torna novo scheduler nem store de autoridade.
 - Não modificar motor compartilhado, installer, sistema de filas dos outros agentes, guardião/CI, credenciais, modelo/custo, migrations, auth/RLS, produção, Console, contratos de release, testes de caracterização protegidos ou AGENTS/skills durante esta tarefa. Se uma alteração protegida for imprescindível, registrar impedimento e propor tarefa separada; não editar.
-- Sem deploy, chamada paga de sondagem, Start real, emissão de credencial, publicação de tarefa não autorizada ou criação de projeto descartável.
+- Sem deploy, chamada paga de sondagem, Start do produto ou ativação real do novo adaptador, emissão de credencial, publicação de tarefa não autorizada ou criação de projeto descartável. Isso não proíbe o Start previamente autorizado da instância dedicada necessária para executar a própria missão; cadastro, Start e despacho operacional são atos distintos.
 
 ## Critérios da candidata de código (D3)
 

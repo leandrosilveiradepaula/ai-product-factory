@@ -16,13 +16,24 @@ A primeira visão operacional terá somente:
 - PR: número e link direto para o GitHub, com situação simples quando verificável (aberta, integrada, fechada). Sem PR, mostrar “—”. Revisor pode estar associado à PR de um builder sem ser seu autor; a mesma PR pode estar vinculada a mais de um agente, sem duplicá-la na mesma linha ou atribuir autoria falsa. Não atribuir PR pela semelhança do título.
 - Exceção necessária de integridade: se não houver estado operacional recente/verificável, mostrar Sem dados (com última observação quando conhecida), nunca inferir Rodando/Parado por commit recente, PR aberta, serviço ativo de outro projeto ou ausência de eventos. Bloqueio conhecido aparece como Aguardando, com motivo breve somente quando necessário; não apresentar falso progresso.
 
+### Semântica dos estados de subagentes
+
+| Estado | Significado |
+|---|---|
+| Rodando | Há atividade de execução/revisão/QA realmente iniciada e vigente, não apenas processo de serviço ativo ou PR aberta. |
+| Aguardando | Habilitado, sem atividade executando neste momento: aguardando entrega de outro agente, CI, revisão, gate humano, recurso ou nova tarefa elegível. Mostrar motivo curto quando conhecido e útil, por exemplo “Aguardando Backend”. Não consumir tokens em polling. |
+| Parado | Desabilitado/parado ou pausado com quiescência confirmada; não significa simplesmente sem trabalho neste instante. |
+| Sem dados | Não há observação confiável/recente suficiente para classificar. |
+
+Se um subagente tem tarefa aguardando e está realizando outra tarefa autorizada, o estado agregado dele é Rodando; não criar contadores ou linhas de tarefas para resolver esse detalhe. Qualquer atividade comprovada de subagente ou controlador ativo determina projeto Rodando. Projeto só fica Parado após confirmação de parada/quiescência de todos; ausência de evidência não é Parado. O motivo curto de aguardo é parte do estado, não coluna ou painel novo. O controlador libera dependências de forma determinística conforme [contrato](INTEGRATION_CONTRACT.md), nunca pela interface ou por outro agente unilateralmente.
+
 Exemplo conceitual, com dados ilustrativos:
 ```text
 Projeto A                               Rodando
   UX/UI                                 Aguardando      —
-  Front-end                             Rodando         #101 → GitHub
+  Front-end                             Aguardando Backend —
   Backend                               Rodando         #102 → GitHub
-  Revisão de código                     Aguardando      #101 → GitHub
+  Revisão de código                     Aguardando CI   #102 → GitHub
   Segurança                             Parado          —
 Projeto B                               Parado
   Desenvolvimento                       Parado          —

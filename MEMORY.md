@@ -24,7 +24,7 @@
 
 ## Complemento documental — revisão de 08/12/2026
 
-- Adicionados mapa inicial de regras existentes, Definition of Ready, checklist de cadastro/transição e cenários de aceite. Não existe nova aprovação operacional; as decisões pendentes estão no [registro DEC-01–07](docs/option-c/ONBOARDING_CHECKLIST.md).
+- Adicionados mapa inicial de regras existentes, Definition of Ready, checklist de cadastro/transição e cenários de aceite. Não existe nova aprovação operacional; as decisões pendentes estão no [registro de decisões pendentes](docs/option-c/ONBOARDING_CHECKLIST.md).
 - Revisor deve avaliar o candidato integrado final, não só subtarefas; pausa, stop, expiração e revogação são diferentes de indisponibilidade do Console.
 - Não foi comprovada a procedência/versionamento restaurável do motor instalado nem sua compatibilidade com múltiplos modelos. Validar esses pontos em D2/D5 sem alterar os agentes atuais.
 
@@ -46,6 +46,12 @@
 - O proprietário prefere a simplicidade do painel dos agentes atuais à interface histórica da Factory: projeto/agente principal com estado agregado, abaixo os especialistas efetivamente configurados com estados Rodando/Aguardando/Parado e PRs com links ao GitHub. Se algum subagente rodar, o projeto estará Rodando. Não incluir métricas, gráficos, Kanban ou detalhes desnecessários nessa visão.
 - Contrato em [DESIGN_AND_EXPERIENCE](docs/option-c/DESIGN_AND_EXPERIENCE.md), FR-14 e AC-21. Como decisões técnicas de apresentação propostas: controlador ativo em espera mantém projeto Rodando, e estado sem evidência é Sem dados; PR compartilhada pode aparecer nos perfis participantes sem autoria inventada. Configurações e gestão continuam separadas. A aparência/código do painel atual não foram inspecionados.
 - Decisão registrada em D0, exclusivamente documental. Implementação visual depois da prova operacional, sem atrasar o primeiro handoff. Nenhum serviço ou UI modificado.
+
+## Fechamento da preparação documental — 08/12/2026
+
+- O proprietário confirmou que um especialista pode aguardar entrega de outro. Estado Aguardando é normal, não falha; o controller libera trabalho automaticamente por condição de dependência versionada e verificável, sem polling LLM, preservando trabalho independente. Refletido em BR-04, FR-07/14, AC-07/21, protocolo, contrato e painel.
+- Ajustado o bootstrap de OPTC-D3-01: tarefa via admissão existente do motor dedicado, não via adaptador que ainda será construído; Start da instância autorizada é distinto da ativação do novo adaptador. A missão não é autorização para release.
+- Revisão final confrontou regras, fases, fontes oficiais, limites do painel, skills, orçamento, segurança e critérios; nenhuma mudança operacional. A main e seu ruleset permanecem na base observada, D0 aguardando aprovação do SHA do pacote. Próxima sessão: seguir a sequência única em [PRE_INSTALLATION_PLAN](docs/option-c/PRE_INSTALLATION_PLAN.md), começando pela confirmação documental e preflight read-only; não instalar direto nem abrir frentes paralelas.
 
 ## Retomada
 

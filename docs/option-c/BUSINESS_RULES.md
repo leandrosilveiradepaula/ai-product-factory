@@ -7,7 +7,7 @@ Status D0. IDs estáveis; alteração semântica requer ADR/decisão humana e te
 | BR-01 | Uma tarefa só pode ser admitida com projeto/alvo, requisitos, escopo, risco, versão de política, critérios e autorização verificáveis. |
 | BR-02 | Um único motor autorizado por repo/alvo. Concorrência interna apenas com escopos disjuntos/dependências resolvidas e integração serializada. |
 | BR-03 | Factory é autoridade da intenção; motor da execução; GitHub das provas de código. Replay idêntico é idempotente; divergência de identidade é rejeitada. |
-| BR-04 | Tarefa bloqueada/erro de CI não paralisa tarefa independente; sem elegíveis, estado monitorando. Não reabrir tarefa terminal nem gerar churn sem nova autorização/necessidade. |
+| BR-04 | Tarefa bloqueada/erro de CI não paralisa tarefa independente; tarefa dependente permanece aguardando sem chamada LLM até o pré-requisito verificável declarado ser satisfeito. Dependências acíclicas, compatíveis e liberadas pelo controlador, não pelo agente; não antecipar gates. Sem elegíveis, estado monitorando. Não reabrir tarefa terminal nem gerar churn sem nova autorização/necessidade. |
 | BR-05 | Alvo, SHA base, candidato, escopo e versão de política são vinculados. Novo SHA invalida aprovação/revisão do candidato anterior. |
 | BR-06 | Regras de negócio, permissões, segurança e limites não podem ser alterados pelo agente que está sujeito a eles. Alterações protegidas passam por revisão/gate humano independente. |
 | BR-07 | Toda candidata de implementação recebe revisão independente de IA conforme perfil aprovado e testes determinísticos aplicáveis. Revisor não altera código nem autoriza merge; achado retorna ao executor. |
