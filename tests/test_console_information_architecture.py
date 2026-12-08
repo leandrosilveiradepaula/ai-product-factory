@@ -12,6 +12,7 @@ PROJECTS=(APP/"projects/page.tsx").read_text(encoding="utf-8")
 PROJECT=(APP/"projects/[key]/page.tsx").read_text(encoding="utf-8")
 WORKSPACE_NAV=(APP/"projects/[key]/workspace-navigation.tsx").read_text(encoding="utf-8")
 CSS=(APP/"globals.css").read_text(encoding="utf-8")
+STATE_SURFACE=(APP/"state-surface.tsx").read_text(encoding="utf-8")
 INVENTORY=(ROOT/"apps/console/lib/operational-health-inventory.ts").read_text(encoding="utf-8")
 CONTROL_PLANE=(ROOT/"apps/console/lib/control-plane.ts").read_text(encoding="utf-8")
 BROWSER=(ROOT/"scripts/capture_authenticated_console.mjs").read_text(encoding="utf-8")
@@ -186,6 +187,16 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required,COMMAND_CENTER)
         self.assertIn('nenhum comando operacional é executado aqui',COMMAND_CENTER)
+
+    def test_primary_areas_have_specific_loading_states(self):
+        self.assertIn('kind==="loading"?"status":"alert"',STATE_SURFACE)
+        self.assertIn('aria-live={kind==="loading"?"polite":"assertive"}',STATE_SURFACE)
+        for route, title in (("projects","Carregando portfólio"),("queue","Carregando execução"),
+                             ("gates","Carregando decisões"),("configuration","Carregando administração")):
+            content=(APP/route/"loading.tsx").read_text(encoding="utf-8")
+            with self.subTest(route=route):
+                self.assertIn("ConsoleStateSurface",content)
+                self.assertIn(title,content)
 
 
 if __name__=="__main__":
