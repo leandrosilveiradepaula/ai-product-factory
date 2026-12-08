@@ -1310,5 +1310,5 @@ html[data-theme="light"] .navItem.active{background:#e5e7ff}html[data-theme="lig
 /* Historical tasks and attachments are independently readable records.  A
    direct, opaque surface also lets the browser audit determine contrast when
    a long filename wraps on the narrowest supported viewport. */
-#technical-pendencies .compactRow,#latest-request .compactRow{background:#17233a;border:1px solid var(--c2-line);border-radius:9px;padding:12px}
+#technical-pendencies .compactRow,#latest-request .compactRow{background:#17233a;border:1px solid var(--c2-line);border-radius:9px;padding:12px 11px}
 html[data-theme="light"] #technical-pendencies .compactRow,html[data-theme="light"] #latest-request .compactRow{background:#fff;border-color:var(--c2-line)}
