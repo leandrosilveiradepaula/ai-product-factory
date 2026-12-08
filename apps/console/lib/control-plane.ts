@@ -747,7 +747,7 @@ export async function getPortfolioOverview():Promise<PortfolioOverview>{
  const [runs,tasks,projects,journeys]=await Promise.all([
   readCompleteOperationalRows({url:cfg.url,headers:cfg.headers,table:"factory_runs",select:"id,task_id,journey_id,status,last_error,lease_owner,lease_expires_at,created_at",idKind:"uuid"}),
   readCompleteOperationalRows({url:cfg.url,headers:cfg.headers,table:"factory_tasks",select:"id,project_id,journey_id,title,status,updated_at,created_at",idKind:"uuid"}),
-  readCompleteOperationalRows({url:cfg.url,headers:cfg.headers,table:"factory_projects",select:"id,project_key,name,lifecycle_stage,is_active,updated_at,created_at",idKind:"uuid"}),
+  readCompleteOperationalRows({url:cfg.url,headers:cfg.headers,table:"factory_projects",select:"id,project_key,name,repository,lifecycle_stage,is_active,updated_at,manifest,created_at",idKind:"uuid"}),
   readCompleteOperationalRows({url:cfg.url,headers:cfg.headers,table:"factory_journeys",select:"id,project_id,state,created_at",idKind:"uuid"}),
  ]);
  const controls=new Map(await Promise.all(projects.map(async p=>{

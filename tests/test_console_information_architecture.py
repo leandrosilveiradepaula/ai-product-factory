@@ -11,6 +11,8 @@ HOME=(APP/"page.tsx").read_text(encoding="utf-8")
 PROJECTS=(APP/"projects/page.tsx").read_text(encoding="utf-8")
 PROJECT=(APP/"projects/[key]/page.tsx").read_text(encoding="utf-8")
 CSS=(APP/"globals.css").read_text(encoding="utf-8")
+INVENTORY=(ROOT/"apps/console/lib/operational-health-inventory.ts").read_text(encoding="utf-8")
+CONTROL_PLANE=(ROOT/"apps/console/lib/control-plane.ts").read_text(encoding="utf-8")
 BROWSER=(ROOT/"scripts/capture_authenticated_console.mjs").read_text(encoding="utf-8")
 COMMAND_CENTER=(APP/"command-center.tsx").read_text(encoding="utf-8")
 INTAKE=(APP/"projects/new/intake-form.tsx").read_text(encoding="utf-8")
@@ -74,6 +76,17 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertNotIn('label="orquestrador online"',HOME)
         self.assertNotIn('getHumanGates(8)',HOME)
         self.assertNotIn('\\${recentRuns.length}',HOME)
+
+    def test_overview_portfolio_uses_persisted_preview_evidence_without_inference(self):
+        for required in ('repository:string|null', 'preview:{provider:string|null',
+                         'function previewObservation', 'evidenceCommit:evidence?optionalText(evidence.commit_sha):null',
+                         'repository:optionalText(row.repository),preview:previewObservation(row.manifest)'):
+            with self.subTest(required=required):
+                self.assertIn(required,INVENTORY)
+        self.assertIn('select:"id,project_key,name,repository,lifecycle_stage,is_active,updated_at,manifest,created_at"',CONTROL_PLANE)
+        self.assertIn('const signal=portfolioSignal({key:p.key,stage:p.stage,active:p.active,updatedAt:p.updatedAt,repository:p.repository,preview:p.preview});',HOME)
+        self.assertIn('className="homeProductFacts"',HOME)
+        self.assertIn('Nenhum Preview verificado foi comprovado neste inventário.',(APP/"console-contract.ts").read_text(encoding="utf-8"))
 
     def test_project_cards_show_stage_not_fabricated_percentages(self):
         self.assertIn('Etapa registrada',PROJECTS)
