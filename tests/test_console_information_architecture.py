@@ -198,6 +198,17 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
                 self.assertIn("ConsoleStateSurface",content)
                 self.assertIn(title,content)
 
+    def test_primary_areas_fail_closed_with_specific_unavailable_state(self):
+        route_error=(APP/"route-error.tsx").read_text(encoding="utf-8")
+        self.assertIn('console_route_render_failed',route_error)
+        self.assertNotIn('error.message',route_error)
+        for route, title in (("projects","O portfólio está indisponível"),("queue","A central de execução está indisponível"),
+                             ("gates","A central de decisões está indisponível"),("configuration","A administração está indisponível")):
+            content=(APP/route/"error.tsx").read_text(encoding="utf-8")
+            with self.subTest(route=route):
+                self.assertIn('RouteError',content)
+                self.assertIn(title,content)
+
 
 if __name__=="__main__":
     unittest.main()
