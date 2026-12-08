@@ -137,7 +137,7 @@ const githubAppNotices:Record<string,{status:string;message:string}>={
  not_registered:{status:"failed",message:"A GitHub App precisa estar registrada antes da instalação em um projeto."},
 };
 
-export default async function Gates({searchParams}:{searchParams:Promise<{error?:string;github_app?:string;migration_result?:string;planning_wake?:string}>}){
+export default async function Gates({searchParams}:{searchParams:Promise<{error?:string;github_app?:string;migration_result?:string;planning_wake?:string;q?:string}>}){
  const params=await searchParams;
  const actionError=typeof params.error==="string"?params.error.slice(0,360):null;
  const planningWakeMessages:Record<string,string>={
@@ -149,7 +149,7 @@ export default async function Gates({searchParams}:{searchParams:Promise<{error?
  const planningWakeNotice=typeof params.planning_wake==="string"?planningWakeMessages[params.planning_wake]:undefined;
  const githubNotice=typeof params.github_app==="string"?githubAppNotices[params.github_app]:undefined;
  const migrationResult=typeof params.migration_result==="string"?await getVerifiedMigrationOutcome(params.migration_result):null;
- const [gates,githubApp,githubInstallActions]=await Promise.all([getHumanGates(),getGitHubAppStatus(),getGitHubAppInstallActions()]);const pending=gates.filter(g=>g.status==="pending"&&g.actionable);const history=gates.filter(g=>g.status!=="pending"||!g.actionable);const githubAppActionPending=!githubApp.configured;const installActions=githubApp.configured?githubInstallActions:[];const {pendingHumanGateCount,pendingIntegrationActionCount}=countGateAttention(pending.length,githubInstallActions.length,githubApp.configured);const resolved=history.length;
+ const [gates,githubApp,githubInstallActions]=await Promise.all([getHumanGates(),getGitHubAppStatus(),getGitHubAppInstallActions()]);const pending=gates.filter(g=>g.status==="pending"&&g.actionable);const history=gates.filter(g=>g.status!=="pending"||!g.actionable);const search=(params.q||"").trim().slice(0,120).toLocaleLowerCase("pt-BR");const matches=(g:typeof gates[number])=>!search||[g.projectName||"",g.projectKey||"",g.taskTitle||"",g.type,g.status,g.requestedAction||""].join(" ").toLocaleLowerCase("pt-BR").includes(search);const filteredPending=pending.filter(matches);const filteredHistory=history.filter(matches);const githubAppActionPending=!githubApp.configured;const installActions=githubApp.configured?githubInstallActions:[];const {pendingHumanGateCount,pendingIntegrationActionCount}=countGateAttention(pending.length,githubInstallActions.length,githubApp.configured);const resolved=history.length;
  return <>
   {actionError?<GateActionErrorBanner message={actionError}/>:null}
   {planningWakeNotice?<div className="card noticeCard" role="status">{planningWakeNotice}</div>:null}
@@ -162,9 +162,14 @@ export default async function Gates({searchParams}:{searchParams:Promise<{error?
    <div className="operationalStat"><span>Resolvidas</span><strong>{resolved}</strong><small>histórico durável</small></div>
    <div className="operationalStat"><span>Produção</span><strong>humana</strong><small>merge explícito · fail-closed</small></div>
   </div>
+  <form className="portfolioFilters" method="GET" role="search" aria-label="Filtrar decisões">
+   <label><span>Buscar decisão ou gate</span><input name="q" defaultValue={params.q||""} placeholder="Projeto, tarefa, tipo ou ação"/></label>
+   <div className="portfolioFilterActions"><button className="primary" type="submit">Aplicar filtro</button>{search?<Link className="ghostButton linkButton" href="/gates">Limpar filtro</Link>:null}</div>
+  </form>
+  <p className="portfolioResultMeta" role="status">{search?`${filteredPending.length} de ${pending.length} decisões pendentes e ${filteredHistory.length} de ${history.length} registros históricos correspondem ao filtro.`:"Mostrando decisões pendentes e histórico completo."}</p>
   <div className="gateLayout">
    <section className="denseStack">
-    {pending.length===0?<div className="humanGateEmpty" role="status"><EmptyState><span className="status"><i className="statusDot"/>Nenhum gate de produção, dados, custo ou mudança de requisito aguarda decisão nesta consulta. Ações de integração são apresentadas separadamente.</span></EmptyState></div>:pending.map(g=><article className={g.status==="pending"&&g.actionable?"card gateCard pending":"card gateCard"} key={g.id}>
+    {filteredPending.length===0?<div className="humanGateEmpty" role="status"><EmptyState><span className="status"><i className="statusDot"/>{pending.length?"Nenhuma decisão pendente corresponde ao filtro atual.":"Nenhum gate de produção, dados, custo ou mudança de requisito aguarda decisão nesta consulta. Ações de integração são apresentadas separadamente."}</span></EmptyState></div>:filteredPending.map(g=><article className={g.status==="pending"&&g.actionable?"card gateCard pending":"card gateCard"} key={g.id}>
      <div className="gateBanner"><div className="badgeLine"><StatusPill status={g.status}/><StatusPill status={g.type}/></div><span className="gateBannerProject">{g.projectName||"Projeto"}</span></div><div className="gateContextHero"><div><span className="detailLabel">Projeto</span><strong>{g.projectName||"Contexto indisponível"}</strong>{g.taskTitle?<span>{g.taskTitle}</span>:null}</div><div className="gateContextActions">{g.projectKey?<Link href={"/projects/"+g.projectKey}>Abrir projeto</Link>:null}<Link href={"/runs/"+g.runId}>Ver execução</Link></div></div>
      <div className="gateContent">
       <div><span className="detailLabel">Motivo</span><h3>{g.source==="release_report"?"Merge humano necessário":g.status==="pending"&&g.actionable?"Decisão humana necessária":g.status==="pending"?"Gate histórico":"Gate resolvido"}</h3>{g.type==="planning_decision"&&g.status==="pending"&&g.actionable?<p className="gateIntro">A Factory parou porque precisa de decisões de produto ou escopo que não pode assumir sozinha. Responde cada ponto abaixo para ela continuar.</p>:<GateReasons value={g.reasons}/>} {g.staleReason?<div className="gatePendingStatus" role="status">{g.staleReason}</div>:null}{g.candidateCommit?<div className="muted mono">candidate · {g.candidateCommit.slice(0,12)}</div>:null}</div>
@@ -190,16 +195,16 @@ export default async function Gates({searchParams}:{searchParams:Promise<{error?
      <div className="gateForm"><GateDecisionPending><div className="gatePendingStatus" role="status">No GitHub, seleciona somente o repositório deste projeto. Não amplie para outros repositórios nesta etapa.</div><div className="gateActionBar"><a className="primary linkButton" href={"/api/integrations/github-app/install?project="+encodeURIComponent(action.projectKey)}>Instalar no GitHub</a><form method="POST" action="/api/integrations/github-app/verify"><input type="hidden" name="project" value={action.projectKey}/><input type="hidden" name="return_to" value="gates"/><button type="submit" className="linkButton">Verificar instalação</button></form></div></GateDecisionPending></div>
     </article>)}
     {history.length?<details className="gateHistory">
-     <summary><span>Histórico</span><strong>{history.length}</strong><small>gates resolvidos ou substituídos</small></summary>
+     <summary><span>Histórico</span><strong>{filteredHistory.length} de {history.length}</strong><small>gates resolvidos ou substituídos</small></summary>
      <div className="gateHistoryList">
-      {history.map(g=><article className="gateHistoryItem" key={"history-"+g.id}>
+      {filteredHistory.length?filteredHistory.map(g=><article className="gateHistoryItem" key={"history-"+g.id}>
        <div className="gateHistoryMain">
         <div className="badgeLine"><StatusPill status={g.status==="pending"?"cancelled":g.status} label={g.status==="pending"?"substituído":undefined}/><StatusPill status={g.type}/></div>
         <strong>{g.projectName||"Contexto histórico"}</strong>
         <span>{g.taskTitle||"Gate histórico"}</span>
        </div>
        <div className="gateHistoryMeta"><span>{new Date(g.requestedAt).toLocaleString("pt-BR")}</span><Link href={"/runs/"+g.runId}>Ver execução →</Link></div>
-      </article>)}
+      </article>):<EmptyState>Nenhum gate histórico corresponde ao filtro atual.</EmptyState>}
      </div>
     </details>:null}
    </section>
