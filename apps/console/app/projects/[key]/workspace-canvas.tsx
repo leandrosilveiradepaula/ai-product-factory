@@ -5,6 +5,7 @@ import {humanizeStatus,StatusPill} from "../../ui";
 
 export type WorkspaceTask={id:string;title:string;status:string;complexity:string;externalKey:string|null;updatedAt:string};
 export type WorkspaceEvent={id:string;title:string;kind:string;status:string|null;at:string;detail:string|null};
+export type WorkspaceInventory={pendingTasks:number|null;evaluations:number;deployments:number;historyEvents:number;requests:number;previewEvidence:string|null};
 
 // This client component also has server-rendered markup. A fixed timezone
 // keeps timestamps identical during hydration in every browser locale.
@@ -14,7 +15,7 @@ const formatWorkspaceTime=(value:string)=>new Date(value).toLocaleString("pt-BR"
  * A visual projection of durable task records. It intentionally has no
  * inferred dependency edges: the Control Plane does not expose them here.
  */
-export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:string;tasks:WorkspaceTask[];events:WorkspaceEvent[]}){
+export function ProductWorkspaceCanvas({projectName,tasks,events,inventory}:{projectName:string;tasks:WorkspaceTask[];events:WorkspaceEvent[];inventory:WorkspaceInventory}){
  const [mode,setMode]=useState<"canvas"|"list">("canvas");
  const [filter,setFilter]=useState("all");
  const [selected,setSelected]=useState<string|null>(null);
@@ -32,6 +33,11 @@ export function ProductWorkspaceCanvas({projectName,tasks,events}:{projectName:s
    </fieldset>
   </div>
    <div className="workspaceTruthNotice" role="status"><span>Fonte: Control Plane</span><span>Dependências e módulos: {tasks.length?"indisponíveis no registro atual":"sem tarefas registradas"}</span><span>Progresso: não mensurável sem critérios persistidos</span></div>
+   <nav className="workspaceSectionMap" aria-label="Resumo das áreas do workspace">
+    <a href="#technical-pendencies"><span>Requisitos</span><strong>{inventory.pendingTasks===null?"Inventário indisponível":inventory.pendingTasks+" pendência"+(inventory.pendingTasks===1?"":"s")}</strong><small>Requisitos formais não estão expostos nesta leitura.</small></a>
+    <a href="#preview-policy"><span>Entregas</span><strong>{inventory.deployments+" implantação"+(inventory.deployments===1?"":"ões")}</strong><small>{inventory.previewEvidence||inventory.evaluations+" avaliação"+(inventory.evaluations===1?"":"ões")+" registradas"}</small></a>
+    <a href="#latest-request"><span>Histórico</span><strong>{inventory.historyEvents+" evento"+(inventory.historyEvents===1?"":"s")}</strong><small>{inventory.requests+" pedido"+(inventory.requests===1?"":"s")+" registrado"+(inventory.requests===1?"":"s")}</small></a>
+   </nav>
    <section className="workspaceEvidenceSummary" aria-label="Inventário de tarefas persistidas">
    <div><span>Registradas</span><strong>{tasks.length}</strong><small>tarefas no Control Plane</small></div>
    {statusTotals.map(item=><button type="button" key={item.status} className={filter===item.status?"selected":""} onClick={()=>setFilter(item.status)}><span>{humanizeStatus(item.status)}</span><strong>{item.count}</strong><small>filtrar estado</small></button>)}
