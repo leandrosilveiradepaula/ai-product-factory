@@ -69,3 +69,20 @@ Registro da autorização explícita recebida do proprietário no chat do projet
 > Autorizo o pacote documental da Opção C no commit 718ca1a5e0f80bbc830e7235bb5e945350ff6ded, o encerramento da fase D0, a preparação da fase D1 e a inspeção da VPS em modo somente leitura.
 
 DEC-01 aprovado; D0 encerrada do ponto de vista documental. D1 em preparação, sem autorização para aplicar mudança protegida de guardião, ruleset, workflow ou credenciais. Inspeção read-only autorizada; cadastro, Start, gasto, escolha de modelos/skills, merge, deploy e outras mutações continuam sujeitos aos gates específicos. A main verificada permanece `4377ca195a8ba6fd3992227bd3b357e2332ab19d`; seu guardião executável continua vigente. O presente registro acrescenta a decisão sem modificar o conteúdo normativo do pacote aprovado e não é autorização operacional para o motor.
+
+## Preflight inicial da VPS e preparação D1 — 08/12/2026, 18h55 BRT
+
+Evidência: saída do terminal root enviada pelo proprietário (21:55 UTC), comando de inventário read-only previsto no plano. Serviços CRM controller/worker/painel e Financeiro controller/worker ativos. Templates infodive-agent-control@ e worker@ presentes; nenhuma instância Factory dedicada aparece na lista. Quatro timers legados Factory (direct, product, wake, rollout) ativos/waiting; serviços correspondentes inativos no instante do inventário, o que não prova quiescência. Timers Dark Channel Studio e visual QA também observados. GitHub confirmou execuções recentes do Factory autonomous runner, inclusive run #48168703013 (workflow_dispatch, success, main 4377ca195a8ba6fd3992227bd3b357e2332ab19d, 21:46:28 UTC) e #48159291651 (schedule, success). Não confundir sucesso de workflow com escrita efetiva ou tarefa concluída.
+
+Recursos observados: 1 vCPU, 3.8 GiB RAM total, 2.3 GiB disponível, sem swap; disco 48G, 21G disponíveis. Capacidade de execução concorrente ainda não comprovada; não ampliar equipe inicialmente além do builder/reviewer mínimos autorizados.
+
+Hashes instalados (origem ainda não confrontada):
+- /opt/infodive-agents/engine.py: fd7337125b089da21e97c542b6e689f0d441f2e011cbf04e3905d4364a4633de
+- /opt/infodive-agents/primitives.py: d72621515fecd771c8f76d6d8408d1db42f3a6e1266132a996a5516ac7dc74ca
+- /opt/infodive-agents/admin.py: bb5f8c9ecd2929e3dde057e67009ef6879109a9c49ed834e036f7c51ceb0c4b0
+- /opt/crm-autonomo/agent/agent.py: e901cb75c87506e9cdb2df9ed704720ac0af35d6ebf8c5c808880114c08760c6
+- /opt/crm-autonomo/agent/campaign.py: d630eee8eb5db8da5a0bcf631e27d37c379b8d0828e3fe86309b9b237910a52b
+
+D1: main efetiva e guardião da base inspecionados. validate.yml executa o script confiável da base da PR antes da suíte; documentação-only advance não é aceita; a classificação declarativa não concede autorização. Ruleset 24457514 é o único listado, ativo, bypass vazio, checks estritos test/factory-acceptance. Proposta a preparar para revisão humana: manter ramo de certificação legado e suas 19 regras; adicionar classes de intenção separadas para documentação de governança e entrega Option C, com autorização confiável externa ao candidato vinculada a identidade, versão de política, base/head, escopo e paths; verificar diff com origens/destinos de rename, symlinks e alterações protegidas; negar por padrão e manter todos os checks. Testes negativos para autorização ausente/expirada, escopo protegido, repo divergente, mudança de SHA, falso PASS, regressão de política e casos legados. A transição inicial permanece bloqueada até rota administrativa legítima e revisão independente aprovadas; não existe exceção automática no código atual. Não aplicar alteração de governança, forçar merge ou alterar proteção nesta fase.
+
+R2 parcial: próximo inventário read-only deve confirmar origem/instalador, versão/pin legado, perfis e mecanismo de admissão por inspeção estática, capacidade/isolamento, fontes de estado e recuperação. A exclusão mútua deve contemplar também workflows GitHub (wake e schedule), e não apenas timers locais; preservar demais projetos e timers de observação que não escrevem no alvo. Nenhum serviço, credencial, código operacional ou workflow alterado.
