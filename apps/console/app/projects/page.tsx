@@ -19,13 +19,20 @@ const notices:Record<string,string>={
  project_missing:"O projeto associado à autorização do Supabase não foi encontrado.",
 };
 
-export default async function Projects({searchParams}:{searchParams:Promise<{supabase?:string;github_app?:string;setup_action?:string}>}){
+export default async function Projects({searchParams}:{searchParams:Promise<{supabase?:string;github_app?:string;setup_action?:string;q?:string;status?:string}>}){
  const query=await searchParams;
  const installReturned=query.github_app==="installed"||query.setup_action==="install"||query.setup_action==="update";
  const jar=installReturned?await cookies():null;
  const rawInstallProject=jar?.get("factory_github_app_install_project")?.value||"";
  const installProject=/^[a-z0-9][a-z0-9-]{0,63}$/.test(rawInstallProject)?rawInstallProject:null;
  const d=await getDashboard();const notice=query.supabase?notices[query.supabase]:undefined;
+ const search=(query.q||"").trim().slice(0,120);
+ const statuses=[...new Set(d.projects.map(project=>project.status))].sort();
+ const selectedStatus=statuses.includes(query.status||"")?query.status:"";
+ const shownProjects=d.projects.filter(project=>{
+  const searchable=[project.name,project.key,project.repository||"",humanizeStatus(project.stage),humanizeStatus(project.status)].join(" ").toLocaleLowerCase("pt-BR");
+  return (!search||searchable.includes(search.toLocaleLowerCase("pt-BR")))&&(!selectedStatus||project.status===selectedStatus);
+ });
  const activeProjects=d.projects.filter(project=>project.status==="active").length;
  const pausedProjects=d.projects.filter(project=>project.status!=="active").length;
  const installPending=installReturned&&installProject&&d.projects.some(p=>p.key===installProject);
@@ -34,6 +41,11 @@ export default async function Projects({searchParams}:{searchParams:Promise<{sup
   <section className="portfolioSummary" aria-label="Resumo do portfólio">
    <div><span>Produtos no portfólio</span><strong>{d.projects.length}</strong></div><div><span>Ativos</span><strong>{activeProjects}</strong></div><div><span>Em espera ou inativos</span><strong>{pausedProjects}</strong></div>
   </section>
+  <form className="portfolioFilters" method="GET" role="search" aria-label="Filtrar produtos">
+   <label><span>Buscar produto</span><input name="q" defaultValue={search} placeholder="Nome, chave, repositório ou etapa"/></label>
+   <label><span>Estado do produto</span><select name="status" defaultValue={selectedStatus}><option value="">Todos os estados</option>{statuses.map(status=><option key={status} value={status}>{humanizeStatus(status)}</option>)}</select></label>
+   <div className="portfolioFilterActions"><button className="primary" type="submit">Aplicar filtros</button>{search||selectedStatus?<Link className="ghostButton linkButton" href="/projects">Limpar filtros</Link>:null}</div>
+  </form>
   {notice?<div className="card noticeCard danger" role="status"><StatusPill status="failed"/><span>{notice}</span></div>:null}
   {installPending?<div className="card noticeCard" role="status">
    <span>Instalação da GitHub App iniciada para {installProject}. Confira as permissões concedidas no GitHub e confirme a verificação; retornar a esta tela não comprova acesso.</span>
@@ -43,9 +55,11 @@ export default async function Projects({searchParams}:{searchParams:Promise<{sup
     <button type="submit" className="primary">Verificar acesso da GitHub App</button>
    </form>
   </div>:null}
+  <div className="portfolioResultMeta" role="status">{shownProjects.length===d.projects.length?`${d.projects.length} produto${d.projects.length===1?"":"s"} no portfólio.`:`Exibindo ${shownProjects.length} de ${d.projects.length} produto${d.projects.length===1?"":"s"}.`}</div>
   <div className="projectCards">
    {d.projects.length===0?<div className="homeEmptyProject"><EmptyState>Nenhum projeto cadastrado. Inicie um produto ou importe um repositório existente.</EmptyState><ActionLink href="/projects/new" variant="primary">Criar primeiro projeto</ActionLink></div>
-   :d.projects.map(p=>{
+   :shownProjects.length===0?<div className="homeEmptyProject"><EmptyState>Nenhum produto corresponde aos filtros atuais. Os dados do Control Plane não foram alterados.</EmptyState><Link className="secondary linkButton" href="/projects">Limpar filtros</Link></div>
+   :shownProjects.map(p=>{
     const current=macroIndex(p.stage);
     const signal=portfolioSignal({key:p.key,stage:p.stage,active:p.status==="active",updatedAt:p.updatedAt,repository:p.repository,preview:p.preview});
     return <Link className="card projectCard" href={"/projects/"+p.key} key={p.key}>
