@@ -124,6 +124,16 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertIn('Isso não comprova que o HEAD atual permanece igual nem libera produção',PROJECT)
         self.assertIn('A Factory não infere prontidão a partir de CI, Preview, release ou ausência de issues',PROJECT)
 
+    def test_workspace_navigation_targets_exist_even_without_optional_project_records(self):
+        for required in ('href="#project-control"', 'href="#workspace-canvas-title"',
+                         'href="#technical-pendencies"', 'href="#preview-policy"',
+                         'href="#project-history"', 'href="#project-integrations"',
+                         'id="technical-pendencies"', 'id="project-history"',
+                         'id="project-integrations"'):
+            with self.subTest(required=required):
+                self.assertIn(required,PROJECT)
+        self.assertIn('Requisitos formais não estão expostos neste inventário.',PROJECT)
+
     def test_intake_shows_prompt_first_without_duplicate_users_field(self):
         self.assertIn('className="intakeSteps"',NEW_PROJECT)
         self.assertIn('className="intakeSteps"',REVIEW)
