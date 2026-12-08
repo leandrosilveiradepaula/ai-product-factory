@@ -21,10 +21,16 @@ export type PortfolioSignal={
  preview:string;
 };
 
+function persistedTimestamp(value:string){
+ const timestamp=Date.parse(value);
+ return Number.isFinite(timestamp)?new Date(timestamp).toLocaleString("pt-BR"):null;
+}
+
 // Portfolio copy is intentionally derived only from persisted fields. It never
 // turns a lifecycle stage, a provider response, or a timestamp into readiness.
 export function portfolioSignal(project:PortfolioSignalInput):PortfolioSignal{
- const lastActivity=project.updatedAt?`Registro atualizado em ${new Date(project.updatedAt).toLocaleString("pt-BR")}`:"Última atividade indisponível";
+ const updatedAt=persistedTimestamp(project.updatedAt);
+ const lastActivity=updatedAt?`Registro atualizado em ${updatedAt}`:"Última atividade indisponível";
  const nextAction=!project.active
   ?"Controle do projeto não está ativo; abrir o workspace para verificar a ação autorizada."
   :project.stage==="human_gate"||project.stage==="release"
