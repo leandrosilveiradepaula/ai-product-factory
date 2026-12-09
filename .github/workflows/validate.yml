@@ -18,6 +18,10 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
@@ -41,6 +45,7 @@ jobs:
           FOCUS_BASE: ${{ github.event.pull_request.base.sha }}
           FOCUS_HEAD: ${{ github.event.pull_request.head.sha }}
           FOCUS_EVENT: ${{ github.event_path }}
+          FOCUS_READ_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ROOT=".factory-focus-checkout"
@@ -49,6 +54,19 @@ jobs:
           [[ "$FOCUS_HEAD" =~ ^[0-9a-f]{40}$ ]]
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$FOCUS_HEAD"
           git -C "$ROOT" cat-file -e "$FOCUS_BASE^{commit}"
+          # Option C router and all trust material must come from the PR base.
+          # The transition PR itself is still checked by the old base guard.
+          if git -C "$ROOT" cat-file -e "$FOCUS_BASE:scripts/option_c_ci_authority.py" 2>/dev/null; then
+            TRUST=$(mktemp -d "$RUNNER_TEMP/factory-focus.XXXXXXXX")
+            trap 'rm -rf -- "$TRUST"' EXIT
+            for file in check_block1_focus.py option_c_focus_candidate.py option_c_ci_authority.py option_c_ci_trust.json; do
+              git -C "$ROOT" show "$FOCUS_BASE:scripts/$file" > "$TRUST/$file"
+            done
+            python -I -B "$TRUST/option_c_ci_authority.py" \
+              --event "$FOCUS_EVENT" --repository "$FOCUS_REPOSITORY" \
+              --base "$FOCUS_BASE" --head "$FOCUS_HEAD" --worktree "$ROOT"
+            exit 0
+          fi
           if git -C "$ROOT" cat-file -e "$FOCUS_BASE:scripts/check_block1_focus.py" 2>/dev/null; then
             git -C "$ROOT" show "$FOCUS_BASE:scripts/check_block1_focus.py" > "$RUNNER_TEMP/factory-base-focus.py"
           else

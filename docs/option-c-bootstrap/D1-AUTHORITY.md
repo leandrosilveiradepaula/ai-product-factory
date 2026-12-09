@@ -1,0 +1,14 @@
+# D1: fonte de autorização candidata, desabilitada por padrão
+
+## Fronteira de confiança
+O workflow validate continua com os checks obrigatórios e carrega o guardião da base, não o código candidato. Quando a base contiver o novo roteador, extrai os quatro arquivos de confiança por git show do SHA base em diretório temporário e usa Python -I -B. A PR inicial passa pelo guardião legado da base. A permissão GitHub para o job test continua sem escrita; acrescenta somente leitura de issues e pull requests. O token não é fornecido a testes adicionais do roteador.
+
+O roteador preserva o guardião legado. Para as novas intenções, exige configuração habilitada na base, issue de governança separada e aberta criada pelo proprietário, chave pública RSA e política explícita. O grant deve ser assinado fora da autoridade do agente, vinculado ao PR/base/head/policy/paths, e referenciar o ID do comentário do proprietário (ghc-ID). A issue e o comentário são públicos: jamais incluir chave privada, credencial, dados de clientes ou logs. IDs imutáveis de repo e proprietário são os mesmos do contrato github_owner_start existente.
+
+A configuração atual contém enabled=false e valores nulos. Não existe chave real, issue de autoridade aprovada ou grant de produção. Habilitar somente mediante decisão específica do proprietário, política de paths revisada e chave privada sob custódia separada. Não utilizar o comentário da PR como fonte de confiança.
+
+## Protocolo
+O comentário na issue de governança usa JSON com schema=1, grant e signature codificados em base64. Grant em JSON conforme scripts/option_c_focus_candidate.py; o digest da política usa JSON ASCII ordenado por chave, separadores compactos. Validade máxima candidata de 24h. Alteração ou exclusão do comentário ou fechamento da issue impede verificações futuras; consulta HTTPS GET direta, sem redirects/proxy e sem write. A verificação lê identidade/base/head/body atuais antes e depois, e relê o comentário durante e após a validação do diff e da assinatura. Falhas bloqueiam.
+
+## Limites
+34 testes locais aprovados antes da publicação (20 anteriores + 14 novos), Git real e RSA de fixture, HTTP simulado; blobs locais dos três novos arquivos são 1164115a9d373f0255c92d03848706e65fc2df89, fe5162d3d73e3f6f3d41c4c0320dca737d2d72be, ed15f24e52be6b2f1a67b74c22beca378e4fcc69. A integração workflow ainda requer CI no novo SHA e revisão independente. Não há autoridade live comprovada. CI green não é prova de autorização ainda vigente no momento de merge; o gate humano deve revalidar o grant e o SHA antes de integrar. O YAML pull_request pode ser alterado pelo candidato, portanto a revisão independente do workflow, origem dos checks e diff protegido continua obrigatória; não se alega enforcement inviolável contra candidato que substitua seu workflow. Nenhum merge, alteração de ruleset, instalação, custo API ou Start.
