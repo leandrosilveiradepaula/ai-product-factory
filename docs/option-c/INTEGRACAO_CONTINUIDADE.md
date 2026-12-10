@@ -55,3 +55,10 @@ Pendências de decisão e evidência: política de merge das PRs vindas da Facto
 
 - main `e3da6eff18f6b743064ccc520da99a3a5cf47033`. Roteador Opção C ativo no workflow a partir da base; `option_c_ci_trust.json` com `enabled=false`; guardião e `scripts/option_c_*` exigem human-review. O `worker-rollout` da VPS deve atualizar o worker para esse SHA (verificar).
 - **D1 ainda não fechado:** falta ativar a autoridade (issue de autoridade do dono, par de chaves RSA com a privada sob custódia do dono, política de paths) por uma PR separada que altera `scripts/option_c_ci_trust.json`, e decidir DEC-02 (workflow vem do candidato; ruleset com 0 aprovações). Sem ativação, PRs só-documentação (pacote Opção C) e entregas `option-c-delivery` não passam no guardião.
+
+## 10/12/2026, ~13:40 UTC — ativação D1 preparada
+
+- Decisão do Leandro: chave no PC dele, ele assina cada grant. Par RSA 3072 gerado em `C:\Users\Leandro Silveira\.infodive-option-c` (privada só lá; SHA-256 do PEM público `daab3247…7842b`).
+- Issue de autoridade #1730 (aberta, do dono). PR #1731 (`claude/option-c-activation`): `option_c_ci_trust.json` habilitado, política com caminhos exatos, `scripts/option_c_sign_grant.py`; CI verde; aguarda merge humano.
+- Branches prontas para depois da ativação: `claude/option-c-docs` (pacote Opção C aditivo: root AGENTS/MEMORY/PROJECT_PLAN só recebem seção nova; cópias completas em `docs/option-c/AGENTS_OPTION_C.md`, `PROJECT_PLAN.md`, `MEMORY.md`, porque substituir os arquivos da main quebrava 5 testes legados) e `claude/option-c-delivery` (adaptador + teste; suíte completa local 3486 passed, 1 falha ambiental pré-existente deselecionada).
+- Fluxo por PR: comentário-placeholder na #1730 → dono roda o assinador com `--pr`/`--comment-id` → comentário editado com o JSON → corpo da PR com `Factory-Authorization: ghc-<id>`.
