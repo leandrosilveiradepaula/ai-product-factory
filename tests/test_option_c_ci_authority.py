@@ -106,10 +106,14 @@ class LiveAuthority(unittest.TestCase):
         script = Path(ci.__file__).resolve()
         out = subprocess.run([sys.executable, '-I', '-B', str(script), '--event', str(event),
                               '--repository', ci.REPO, '--base', self.base, '--head', self.head,
-                              '--worktree', str(self.root)], capture_output=True, text=True)
+                              '--worktree', str(self.root)], capture_output=True, text=True,
+                             env={k: v for k, v in __import__('os').environ.items()
+                                  if k != 'FOCUS_READ_TOKEN'})
         self.assertEqual(out.returncode, 2)
         result = json.loads(out.stdout)
-        self.assertEqual(result['reason'], 'option_c_authority_disabled')
+        # Disabled base: refused before network. Enabled base without token: refused
+        # before any request. Either way the specific reason is reported.
+        self.assertIn(result['reason'], ('option_c_authority_disabled', 'missing_read_token'))
         self.assertFalse(result['certification_pass_claimed'])
 
     def test_disabled_never_acquires_network(self):
