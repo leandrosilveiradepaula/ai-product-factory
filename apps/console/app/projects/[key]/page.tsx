@@ -12,6 +12,8 @@ import {ProjectControlForm} from "./control-confirm";
 import {getProjectControlWakeStatus} from "../../../lib/project-control-wake-outbox";
 import {requireConsoleOperator} from "../../../lib/auth-server";
 import {ActionLink,EmptyState,humanizeStatus,MetricCard,PageHeader,SectionHeader,StatusPill} from "../../ui";
+import {ProductWorkspaceCanvas} from "./workspace-canvas";
+import {WorkspaceNavigation} from "./workspace-navigation";
 
 const stages=["discovery","specification","planning","implementation","review","validation","preview","human_gate","release","operations"];
 const stageLabels=["Descoberta","Especificação","Plano","Implementação","Revisão","Testes / Avaliações","Prévia","Aprovação","Liberação","Operação"];
@@ -229,6 +231,7 @@ export default async function Project({params,searchParams}:{params:Promise<{key
    </form>
   </div>:null}
   <PageHeader eyebrow="Projeto" title={p.name} subtitle={p.repository||p.key} actions={<>{executionControl.state==="running"?<ActionLink href={"/projects/"+p.key+"/request"} variant={humanActionNeeded||canRecover?"secondary":"primary"}>Solicitar alteração</ActionLink>:null}<details className="projectMoreActions"><summary>Mais opções</summary><div className="projectMoreActionsMenu"><ActionLink href="/queue">Ver fila de trabalho</ActionLink>{p.kind==="existing"&&executionControl.state==="running"?<form action={reconcileProject}><input type="hidden" name="project_key" value={p.key}/><button type="submit" className="linkButton">Reconciliar projeto</button></form>:null}</div></details></>}/>
+  <WorkspaceNavigation/>
   <section className="section" id="project-control" aria-label="Controle de execução do projeto" data-control-state={executionControl.state} data-work-observation={workObservation} data-recovery-eligibility={recoveryEligibility.status}>
    <div className="card denseStack"><strong>Execução do projeto: {executionControl.state==="draft"?"Não iniciado":executionControl.state==="running"?(workObservation==="running"?"Desenvolvendo":workObservation==="recorded"?"Pedido na fila":canRecover?"Desenvolvimento interrompido":workObservation==="idle"?"Sem execução ativa":"Execução não verificável"):executionControl.state==="pausing"?"Pausando":executionControl.state==="paused"?"Pausado":executionControl.state==="stopping"?"Parando":executionControl.state==="unavailable"?"Aguardando ativação segura":"Parado"}</strong>
     <p>{workObservation==="running"?"Existe trabalho assumido por um worker.":workObservation==="recorded"?"O pedido foi registrado, mas ainda não foi assumido.":workObservation==="unavailable"?"O estado do worker não pôde ser confirmado.":"Nenhuma execução ativa foi comprovada nesta consulta."}</p>
@@ -302,13 +305,13 @@ export default async function Project({params,searchParams}:{params:Promise<{key
    <MetricCard label="Tarefas a reconciliar" value={pendingCount===null?"—":pendingCount} note={projectInventory?projectInventory.totalTasks+" registros no histórico":"Inventário indisponível"}/>
    <MetricCard label="Histórico de evidências" value={ops.evaluations+ops.deployments} note={ops.evaluations+" avaliações · "+ops.deployments+" implantações"}/>
   </div>
-  {pendingCount===null?<section className="section" id="technical-pendencies"><SectionHeader title="Pendências técnicas"/><div className="card" role="status">Não foi possível verificar o inventário completo. Nenhum total é inferido.</div></section>:pendingCount>0?<section className="section" id="technical-pendencies">
+  {pendingCount===null?<section className="section" id="technical-pendencies"><SectionHeader title="Requisitos e pendências"/><div className="card" role="status">Não foi possível verificar o inventário completo. Nenhum total é inferido.</div></section>:pendingCount>0?<section className="section" id="technical-pendencies">
    <SectionHeader title="Pendências técnicas" action={<span className="muted">{pendingCount} sem encerramento confirmado</span>}/>
    <div className="card denseStack">
     <p>As tarefas abaixo não são execuções em andamento. O histórico e as causas são preservados; esta tela não dispara retomadas.</p>
     <div className="compactList">{pendingTasks!.map(item=><div className="compactRow" key={item.taskId}><strong>{item.title}</strong><span>{portfolioPendingReason(item.error)}</span><div className="badgeLine"><StatusPill status={item.status}/><span className="muted">{item.legacy?"Sem jornada vinculada · ":""}{new Date(item.updatedAt).toLocaleString("pt-BR")}</span>{item.runId?<ActionLink href={"/runs/"+item.runId} variant="ghostButton">Ver execução</ActionLink>:null}</div></div>)}</div>
    </div>
-  </section>:null}
+  </section>:<section className="section" id="technical-pendencies"><SectionHeader title="Requisitos e pendências"/><div className="card" role="status">Nenhuma pendência técnica sem encerramento confirmado foi encontrada. Requisitos formais não estão expostos neste inventário.</div></section>}
   <section className="section" id="product-readiness"><SectionHeader title="Prontidão global do produto" action={<StatusPill status={currentReadinessReady?"verified":currentReadinessFailed?"blocked":"unverified"} label={readinessLabel}/>}/>
    <div className="card denseStack">
     <div className="badgeLine"><strong>{currentReadinessReady?"Existe avaliação aprovada para o commit principal verificado. Isso não autoriza merge de produção.":currentReadinessFailed?"A avaliação do commit principal contém impedimentos registrados.":"Não existe avaliação independente aprovada para a versão atual verificada. Auditorias anteriores não são diagnóstico atual."}</strong>{currentMain?<span className="muted mono">{currentMain.slice(0,12)}</span>:null}</div>
@@ -342,7 +345,7 @@ export default async function Project({params,searchParams}:{params:Promise<{key
    <summary><span><strong>Pedidos anteriores</strong><small>Histórico durável registrado pela Factory.</small></span><span className="muted">{continuationHistory.length-1} pedido{continuationHistory.length===2?"":"s"} anterior{continuationHistory.length===2?"":"es"}</span></summary>
    <div className="projectTechnicalBody"><div className="timeline">{continuationHistory.slice(1).map(item=><div className="timelineItem" key={item.id}><div className="badgeLine"><strong>{item.summary}</strong><span className="muted">{new Date(item.requestedAt).toLocaleString("pt-BR")}</span></div><div className="timelineMeta"><span>{item.attachmentCount+" anexo"+(item.attachmentCount===1?"":"s")}</span></div></div>)}</div></div>
   </details>:null}
-  <details className="projectTechnicalDetails projectIntegrations" open={integrationNeedsAttention}>
+  <details className="projectTechnicalDetails projectIntegrations" id="project-integrations" open={integrationNeedsAttention}>
    <summary><span><strong>Configurações e integrações</strong><small>Política de Preview e acesso ao GitHub. Pendências permanecem visíveis.</small></span><span className="muted">{integrationNeedsAttention?"Precisa de verificação":"Configuradas · ver detalhes"}</span></summary>
    <div className="projectTechnicalBody">
   <section className="section" id="preview-policy"><SectionHeader title="Prévia · política do projeto" action={<StatusPill status={previewPolicy?.required===false?"not_applicable":previewConfigured?"verified":"blocked"} label={previewPolicy?.required===false?"Não aplicável":previewConfigured?"Configurada":"Pendente"}/>}/>
@@ -382,6 +385,7 @@ export default async function Project({params,searchParams}:{params:Promise<{key
    </div>
   </details>
   {state.objective?<section className="section"><SectionHeader title="Objetivo atual"/><div className="card"><p style={{margin:0}}>{state.objective}</p></div></section>:null}
+  {!canRecover&&!recoveryReceipt?<ProductWorkspaceCanvas projectName={p.name} tasks={p.tasks} events={ops.timeline.map(item=>({id:item.id,title:item.title,kind:item.kind,status:item.status,at:item.at,detail:item.detail}))} inventory={{pendingTasks:pendingCount,evaluations:ops.evaluations,deployments:ops.deployments,historyEvents:ops.timeline.length,requests:continuationHistory.length,previewEvidence:previewPolicy?.evidenceSource&&previewPolicy.evidenceCommit?`${previewPolicy.evidenceSource} · ${previewPolicy.evidenceCommit.slice(0,12)}`:null}}/>:null}
   {p.kind==="existing"?<section className="section"><SectionHeader title="Estado reconciliado" action={state.snapshot?<span className="muted">atualizado em {new Date(state.snapshot.createdAt).toLocaleString("pt-BR")}</span>:undefined}/>
    {!state.snapshot?<EmptyState>A reconciliação ainda não foi concluída. A Factory vai registrar aqui o estado real confirmado, as evidências e o trabalho que ainda falta.</EmptyState>:<div className="card stack">
     <div className="cardTop"><div><span className="detailLabel">Etapa observada</span><div style={{marginTop:7}}><StatusPill status={state.snapshot.observedStage||"unknown"} label={state.snapshot.observedStage?humanizeStatus(state.snapshot.observedStage):"Não determinada"}/></div></div><div className="muted mono">{state.snapshot.runId?"execução "+state.snapshot.runId.slice(0,8):"registro independente"}</div></div>
@@ -449,7 +453,7 @@ export default async function Project({params,searchParams}:{params:Promise<{key
     {teamPlan.excludedAgents.length?<div className="card"><span className="detailLabel">Perfis não usados neste trabalho</span><div className="valueList">{teamPlan.excludedAgents.map(item=><div className="valueRow" key={item.agent_key}><strong>{item.role}</strong><span className="muted">{item.reason}</span></div>)}</div></div>:null}
    </div>}
   </section>
-  <section className="section"><SectionHeader title="Linha do tempo operacional" action={<span className="muted">{ops.timeline.length} eventos de evidência</span>}/>
+  <section className="section" id="project-history"><SectionHeader title="Linha do tempo operacional" action={<span className="muted">{ops.timeline.length} eventos de evidência</span>}/>
    {ops.timeline.length===0?<EmptyState>Ainda não há evidências operacionais para este projeto.</EmptyState>:<div className="card"><div className="timeline">{ops.timeline.slice(0,40).map(item=><div className="timelineItem" key={item.id}><div className="badgeLine"><StatusPill status={item.kind}/><strong>{item.title}</strong>{item.status?<StatusPill status={item.status}/>:null}</div><div className="timelineMeta"><span>{new Date(item.at).toLocaleString("pt-BR")}</span>{item.detail?<span>{item.detail}</span>:null}{item.cost!=null?<span>custo {item.cost}</span>:null}{item.ref?<code>{item.ref}</code>:null}</div></div>)}</div></div>}
   </section>
    </div>

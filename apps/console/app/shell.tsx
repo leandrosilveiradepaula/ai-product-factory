@@ -6,23 +6,25 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import type {ReactNode} from "react";
 import {signOutAction} from "./auth-actions";
 import {ConsoleNav} from "./nav";
+import {ThemeToggle} from "./theme-toggle";
+import {CommandCenter} from "./command-center";
 
 type RouteContext={area:string;screen:string;purpose:string;advanced?:boolean};
 function routeContext(pathname:string):RouteContext{
- if(pathname==="/")return{area:"Operação",screen:"Visão geral",purpose:"Comece aqui. Veja se existe alguma ação sua e acompanhe o estado geral da Factory."};
+ if(pathname==="/")return{area:"Factory",screen:"Visão geral",purpose:"Comece aqui. Acompanhe produtos, decisões reais e a próxima ação comprovada."};
  if(pathname.startsWith("/projects/new"))return{area:"Projetos",screen:"Novo projeto",purpose:"Use para criar um produto novo ou importar um projeto que já está em andamento."};
  if(/^\/projects\/[^/]+/.test(pathname))return{area:"Projetos",screen:"Detalhes do projeto",purpose:"Esta é a tela principal de acompanhamento de um projeto. Veja a etapa atual e a próxima ação."};
  if(pathname==="/projects")return{area:"Projetos",screen:"Portfólio",purpose:"Use para escolher qual projeto acompanhar ou para iniciar um novo projeto."};
- if(pathname.startsWith("/gates"))return{area:"Operação",screen:"Aprovações humanas",purpose:"Caixa de entrada das decisões que realmente precisam de você. Se estiver vazia, não há ação humana pendente."};
+ if(pathname.startsWith("/gates"))return{area:"Decisões",screen:"Aprovações humanas",purpose:"Caixa de entrada das decisões que realmente precisam de você. Se estiver vazia, não há ação humana pendente."};
  if(pathname.startsWith("/runs"))return{area:"Diagnóstico",screen:"Execuções",purpose:"Tela avançada para inspecionar como uma tarefa foi executada. Não é uma etapa obrigatória do fluxo.",advanced:true};
- if(pathname.startsWith("/queue"))return{area:"Diagnóstico",screen:"Fila de trabalho",purpose:"Tela avançada para observar backlog, despacho e trabalhos em execução. A Factory gerencia esta fila automaticamente.",advanced:true};
+ if(pathname.startsWith("/queue"))return{area:"Execução",screen:"Central de execução",purpose:"Acompanhe a fila, trabalhos reais e bloqueios sem confundir um pedido registrado com execução observada."};
  if(pathname.startsWith("/agents"))return{area:"Diagnóstico",screen:"Agentes da Factory",purpose:"Tela avançada para entender quais especialistas existem, sua capacidade e quais trabalhos estão executando.",advanced:true};
  if(pathname.startsWith("/orchestration"))return{area:"Diagnóstico",screen:"Orquestração",purpose:"Tela avançada do motor da Factory: prioridades, incidentes, reparos e prontidão de liberação.",advanced:true};
  if(pathname.startsWith("/evals"))return{area:"Qualidade",screen:"Avaliações e testes",purpose:"Evidências automáticas de qualidade. Normalmente você consulta esta tela para diagnóstico ou validação de um candidato.",advanced:true};
  if(pathname.startsWith("/deployments"))return{area:"Qualidade",screen:"Implantações",purpose:"Histórico de Preview e produção. Use para confirmar o que foi implantado e seu estado.",advanced:true};
  if(pathname.startsWith("/usage"))return{area:"Governança",screen:"Modelos e uso",purpose:"Observabilidade de custos, limites e uso de modelos. Não faz parte do fluxo diário normal.",advanced:true};
  if(pathname.startsWith("/audit"))return{area:"Governança",screen:"Log de auditoria",purpose:"Trilha técnica durável para investigação e compliance. Não exige acompanhamento diário.",advanced:true};
- if(pathname.startsWith("/configuration"))return{area:"Governança",screen:"Configuração",purpose:"Mostra políticas e estado operacional. Use para administração e diagnóstico, não para conduzir um projeto.",advanced:true};
+ if(pathname.startsWith("/configuration"))return{area:"Administração",screen:"Configuração",purpose:"Políticas, integrações e estado operacional. Use para administração e diagnóstico, não para conduzir um produto."};
  if(pathname.startsWith("/admin/operators"))return{area:"Governança",screen:"Operadores",purpose:"Administração de quem pode acessar e operar a Factory.",advanced:true};
  return{area:"Console",screen:"Factory",purpose:"Acompanhe projetos e intervenha apenas quando a Factory solicitar uma decisão."};
 }
@@ -31,6 +33,7 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
  const router=useRouter();
  const authOnly=pathname==="/login"||pathname==="/unauthorized";
  const context=routeContext(pathname);
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
  const [attention,setAttention]=useState<{count:number;pendingHumanGateCount:number;pendingIntegrationActionCount:number;projects:string[]}|null>(null);
  const [attentionUnavailable,setAttentionUnavailable]=useState(false);
  const [attentionLoading,setAttentionLoading]=useState(true);
@@ -45,6 +48,14 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
   window.addEventListener("offline",handleOffline);
   return()=>window.removeEventListener("offline",handleOffline);
  },[]);
+ useEffect(()=>{
+  try{setSidebarCollapsed(window.localStorage.getItem("factory.sidebar.collapsed")==="true");}catch{}
+ },[]);
+ const toggleSidebar=()=>setSidebarCollapsed(value=>{
+  const next=!value;
+  try{window.localStorage.setItem("factory.sidebar.collapsed",String(next));}catch{}
+  return next;
+ });
  const rememberNavigation=useCallback((href:string)=>{
   if(navigator.onLine)return false;
   pendingTransportRoute.current=href;
@@ -111,13 +122,17 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
   </div>;
  }
  return <div className="consoleShell">
+  <input className="sidebarToggle" type="checkbox" checked={sidebarCollapsed} onChange={toggleSidebar} aria-hidden="true" tabIndex={-1}/>
   <Link href="#main-content" className="skipToMain">Pular para o conteúdo principal</Link>
   <aside className="sidebar">
    <div className="brandRow">
     <Link href="/" className="brandBlock">
      <img className="brandMark" src="/ai-product-factory-logo.png" alt=""/>
-     <div className="brandText"><strong>AI Product Factory</strong><span>PAINEL DE CONTROLE</span></div>
+     <div className="brandText"><strong>AI Product Factory</strong><span>CONSOLE 2.0</span></div>
     </Link>
+    <button type="button" className="collapseButton" onClick={toggleSidebar} aria-label={sidebarCollapsed?"Expandir navegação":"Recolher navegação"} title={sidebarCollapsed?"Expandir navegação":"Recolher navegação"}>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </button>
    </div>
    <div className="workspacePicker"><svg className="workspaceGlyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.7"/></svg><span>Infodive</span></div>
    <div className="desktopSidebarContent">
@@ -144,6 +159,8 @@ export function ConsoleShell({children,environmentLabel}:{children:ReactNode;env
    <header className={attentionLoading||attentionUnavailable||(attention&&attention.count>0)?"topbar hasAttention":"topbar"}>
     <div className="topbarTrail"><span>{context.area}</span><b>/</b><strong>{context.screen}</strong></div>
     <div className="topbarMeta">
+     <CommandCenter/>
+     <ThemeToggle/>
      {attentionLoading?<span className="topbarAttention loading" role="status" aria-live="polite">Carregando aprovações…</span>
       :attentionUnavailable?<div className="topbarAttentionRecovery">
        <Link href="/gates" className="topbarAttention active" role="status">Aprovações indisponíveis</Link>
