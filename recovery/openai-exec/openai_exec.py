@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -189,6 +190,37 @@ def cost_micro(usage: dict) -> int:
     return int(round(max(inp - cached, 0) * PRICE_IN + cached * PRICE_CACHED + out * PRICE_OUT))
 
 
+
+def read_limited(path: str, limit: int = 40000) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return truncate(fh.read(), limit)
+    except OSError:
+        return None
+
+
+def build_instructions(prompt: str, workdir: str) -> tuple[str, list[str]]:
+    """Reproduz o que o Codex injetava: AGENTS.md do repositório e skills citadas como $nome."""
+    parts = [SYSTEM_PROMPT]
+    loaded = []
+    agents = read_limited(os.path.join(workdir, "AGENTS.md"), 30000)
+    if agents:
+        parts.append("<repository_AGENTS.md>\n" + agents + "\n</repository_AGENTS.md>")
+        loaded.append("AGENTS.md")
+    roots = [os.environ.get("CODEX_HOME"), os.environ.get("HOME") and os.path.join(os.environ["HOME"], ".agents"),
+             os.path.join(workdir, ".agents"), os.environ.get("OPENAI_EXEC_SKILLS_DIR")]
+    for name in sorted(set(re.findall(r"\$([A-Za-z0-9][A-Za-z0-9_-]{1,63})", prompt))):
+        for root in roots:
+            if not root:
+                continue
+            text = read_limited(os.path.join(root, "skills", name, "SKILL.md"))
+            if text:
+                parts.append(f"<skill name=\"{name}\">\n{text}\n</skill>")
+                loaded.append(f"skill:{name}")
+                break
+    return "\n\n".join(parts), loaded
+
+
 # ------------------------------------------------------------ execução local
 
 class Sandbox:
@@ -214,10 +246,18 @@ class Sandbox:
 
     def _detect_netns(self):
         candidates = []
+        if shutil.which("bwrap"):
+            pre = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+            if os.path.isdir("/run/credentials"):
+                pre += ["--tmpfs", "/run/credentials"]
+            tmp = self.env.get("TMPDIR")
+            if tmp and os.path.isdir(tmp):
+                pre += ["--bind", tmp, tmp]
+            pre += ["--bind", self.workdir, self.workdir, "--chdir", self.workdir,
+                    "--unshare-net", "--die-with-parent", "--"]
+            candidates.append((pre, "bwrap-net"))
         if shutil.which("unshare"):
             candidates.append((["unshare", "-rn", "--"], "unshare-net"))
-        if shutil.which("bwrap"):
-            candidates.append((["bwrap", "--dev-bind", "/", "/", "--unshare-net", "--die-with-parent", "--"], "bwrap-net"))
         for prefix, name in candidates:
             try:
                 r = subprocess.run(prefix + ["true"], capture_output=True, timeout=10)
@@ -315,10 +355,16 @@ def main(argv: list[str]) -> int:
 
     usage = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "reasoning_output_tokens": 0}
 
+    state = {"usage_uncertain": False}
+
     def fail(message: str, rc: int = 1) -> int:
-        # Usage sempre reportado (o guard liquida o custo a partir dele).
         emit({"type": "error", "message": message})
-        emit({"type": "turn.failed", "error": {"message": message}, "usage": dict(usage)})
+        emit({"type": "turn.failed", "error": {"message": message}})
+        # O executor conhece o usage exato de cada resposta: reporta-o em turn.completed para o
+        # guard liquidar o custo real (inclusive 0). Se uma requisição pode ter sido cobrada sem
+        # recibo (erro de rede/timeout), não reporta, e o guard mantém a reserva como UNCERTAIN.
+        if not state["usage_uncertain"]:
+            emit({"type": "turn.completed", "usage": dict(usage), "status": "failed"})
         return rc
 
     if not api_key:
@@ -333,9 +379,12 @@ def main(argv: list[str]) -> int:
     if not network and sandbox.isolation == "unavailable" and os.environ.get("OPENAI_EXEC_REQUIRE_NETNS", "1") == "1":
         return fail("network isolation for commands unavailable (unshare/bwrap); refusing to run without it", 3)
 
+    instructions, loaded = build_instructions(prompt, workdir)
+    emit({"type": "item.completed", "item": {"id": "item_0", "type": "reasoning",
+                                              "text": f"openai-exec model={model} isolation={sandbox.isolation} context={','.join(loaded) or '-'}"}})
     body_base = {
         "model": model,
-        "instructions": SYSTEM_PROMPT,
+        "instructions": instructions,
         "tools": TOOLS,
         "parallel_tool_calls": False,
         "truncation": "auto",
@@ -351,12 +400,13 @@ def main(argv: list[str]) -> int:
     next_input: list | str = [{"role": "user", "content": prompt}]
     item_seq = 0
     final_text = None
+    last_call_cost = 0
 
     for _round in range(MAX_ROUNDS):
         if time.time() - started > WALL_SECONDS:
             return fail(f"wall-clock limit {WALL_SECONDS}s reached")
         spent = cost_micro(usage)
-        if spent >= RUN_CAP_MICRO:
+        if spent + last_call_cost >= RUN_CAP_MICRO:
             return fail(f"run budget cap reached: {spent} >= {RUN_CAP_MICRO} microUSD")
         body = dict(body_base)
         body["input"] = next_input
@@ -365,13 +415,17 @@ def main(argv: list[str]) -> int:
         try:
             resp = call_responses(api_key, body)
         except ApiError as exc:
+            if exc.status is None:
+                state["usage_uncertain"] = True
             return fail(str(exc))
 
         u = resp.get("usage") or {}
+        before = cost_micro(usage)
         usage["input_tokens"] += int(u.get("input_tokens", 0))
         usage["cached_input_tokens"] += int((u.get("input_tokens_details") or {}).get("cached_tokens", 0))
         usage["output_tokens"] += int(u.get("output_tokens", 0))
         usage["reasoning_output_tokens"] += int((u.get("output_tokens_details") or {}).get("reasoning_tokens", 0))
+        last_call_cost = cost_micro(usage) - before
 
         if resp.get("status") == "failed":
             err = (resp.get("error") or {}).get("message", "response failed")
