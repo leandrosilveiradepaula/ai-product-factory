@@ -96,6 +96,7 @@ Comece agora pela P0.3: diagnostique a compatibilidade do executor original CRM 
 
 ## 8. Notas operacionais de continuidade (atualizar a cada sessão)
 
-- **Acesso à VPS a partir do Claude Code na nuvem:** o contêiner da nuvem não tem SSH nem chave para a VPS. O acesso é feito por uma sessão Remote Control no Windows do proprietário (`desktop-gohvp40`), que usa a chave SSH local já existente (`ssh -o BatchMode=yes root@76.13.228.147`). A sessão em nuvem coordena e documenta; a sessão local executa os comandos e devolve as saídas, sem imprimir segredos.
+- **Acesso à VPS a partir do Claude Code na nuvem:** o contêiner da nuvem não tem SSH nem chave para a VPS. O acesso é feito por uma sessão Remote Control no Windows do proprietário (`desktop-gohvp40`), que usa a chave SSH local já existente (alias `ssh hostinger-vps`, chave id_ed25519_hostinger). A sessão em nuvem coordena e documenta; a sessão local executa os comandos e devolve as saídas, sem imprimir segredos.
 - **Onde registrar:** plano em `docs/PLANO_RECUPERACAO_AGENTES_RESIDENTES.md` nesta branch (`docs/recuperacao-agentes-residentes-20261210`) e meta #1727. Não alterar `main`.
 - **Sessão 10/12/2026 ~04:40 UTC:** plano (commit `bb3057b`) e #1727 lidos. Bloco de diagnóstico somente leitura de P0.3 (CRM) solicitado via Remote Control; nenhum serviço alterado, nenhuma inferência paga.
+- **Diagnóstico 10/12 ~04:50 UTC (seção 9 do plano):** o executor original já usava a API OpenAI por chave de projeto (LoadCredential `openai`, sem auth.json/config.toml); parou por `Quota exceeded` em 08/12; a mesma chave funciona hoje. SSH: usar o alias `ssh hostinger-vps` (o `ssh root@76.13.228.147` direto falha por publickey).
