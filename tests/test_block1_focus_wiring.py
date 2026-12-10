@@ -20,6 +20,23 @@ class FocusGateWiring(unittest.TestCase):
         self.assertIn('test "$(git -C "$ROOT" rev-parse HEAD)" = "$FOCUS_HEAD"', test_job)
         self.assertIn('--base "$FOCUS_BASE" --head "$FOCUS_HEAD"', test_job)
 
+    def test_option_c_router_runs_only_from_trusted_base(self):
+        workflow = (ROOT / ".github/workflows/validate.yml").read_text()
+        test_job = workflow.split("\n  test:\n", 1)[1].split("\n\n  factory-acceptance:", 1)[0]
+        router = test_job.split('scripts/option_c_ci_authority.py" 2>/dev/null; then', 1)[1]
+        router = router.split("\n          fi\n", 1)[0]
+        self.assertIn('git -C "$ROOT" cat-file -e "$FOCUS_BASE:scripts/option_c_ci_authority.py"', test_job)
+        for name in ("check_block1_focus.py", "option_c_focus_candidate.py",
+                     "option_c_ci_authority.py", "option_c_ci_trust.json"):
+            self.assertIn(name, router)
+        self.assertIn('git -C "$ROOT" show "$FOCUS_BASE:scripts/$file" > "$TRUST/$file"', router)
+        self.assertIn('python -I -B "$TRUST/option_c_ci_authority.py"', router)
+        self.assertNotIn('"$ROOT/scripts/', router)
+        self.assertLess(router.index('python -I -B'), router.index("exit 0"))
+        self.assertIn("set -euo pipefail", test_job)
+        self.assertIn("FOCUS_READ_TOKEN: ${{ github.token }}", test_job)
+        self.assertNotIn("write", test_job.split("steps:", 1)[0])
+
     def test_guardian_is_not_a_certifier_or_cross_repo_writes(self):
         body = (ROOT / "scripts/check_block1_focus.py").read_text()
         self.assertIn('"certification_pass_claimed": False', body)

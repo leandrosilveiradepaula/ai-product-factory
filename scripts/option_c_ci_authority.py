@@ -131,7 +131,8 @@ def verify_live(*, event, repository_name, base, head, root, config, get, clock=
          'invalid_pr')
     body = pr.get('body')
     need(type(body) is str and 0 < len(body) <= 60000, 'invalid_metadata')
-    ids = re.findall(r'^Factory-Authorization: ghc-([1-9][0-9]{0,19})[ \t]*$', body, re.M)
+    ids = re.findall(r'^Factory-Authorization: ghc-([1-9][0-9]{0,19})[ \t]*$',
+                     signed.lf(body), re.M)
     need(len(ids) == 1, 'invalid_grant_comment_id')
     number, comment_id = pr['number'], int(ids[0])
     read_live_context(get, number, pr, base, head, issue)
@@ -160,7 +161,7 @@ def verify_live(*, event, repository_name, base, head, root, config, get, clock=
 def dispatch(*, event, repository_name, base, head, root, config_loader, get_loader):
     body = event.get('pull_request', {}).get('body')
     need(type(body) is str and len(body) <= 60000, 'invalid_metadata')
-    intents = re.findall(r'^Factory-Intent:[ \t]*(.+?)[ \t]*$', body, re.M)
+    intents = re.findall(r'^Factory-Intent:[ \t]*(.+?)[ \t]*$', signed.lf(body), re.M)
     need(len(intents) == 1, 'invalid_focus_intent')
     if intents[0] not in signed.INTENTS:
         return legacy.verify(event, repository_name, base, head,
@@ -183,8 +184,13 @@ def main():
                                Path(__file__).with_name('option_c_ci_trust.json').read_text(),
                                object_pairs_hook=signed.pairs),
                            get_loader=lambda: github_get(os.environ.get('FOCUS_READ_TOKEN')))
+    except (signed.Denied, legacy.FocusDenied) as exc:
+        print(json.dumps({'status': 'blocked', 'reason': str(exc),
+                          'certification_pass_claimed': False}))
+        return 2
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        print('{"status":"blocked","reason":"scope_or_authority_unverified"}')
+        print('{"status":"blocked","reason":"scope_or_authority_unverified",'
+              '"certification_pass_claimed":false}')
         return 2
     print(json.dumps(receipt, sort_keys=True))
     return 0

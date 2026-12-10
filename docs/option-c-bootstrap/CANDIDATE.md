@@ -5,6 +5,8 @@ Autorização do proprietário recebida em 08/12/2026 às 19h04 BRT:
 
 Base main: 4377ca195a8ba6fd3992227bd3b357e2332ab19d. Pacote documental aprovado: 718ca1a5e0f80bbc830e7235bb5e945350ff6ded. Este branch de preparação não altera guardião ativo, workflow, ruleset, runtime, credenciais, deploy ou agentes. Não é PR operacional, nem autorização de Start. Não constitui fechamento de R1/R2/D1/D2.
 
+> **Nota de 10/12/2026 (PR #1723, revisão independente).** As seções abaixo registram a preparação isolada de 08–09/12 e são históricas. Nesta PR o candidato **passa** a alterar o workflow `validate` e o guardião (inventário `--no-renames` e roteador carregado do SHA base), com a nova modalidade desabilitada (`enabled=false`). As frases "não altera guardião ativo, workflow" e "não tem CLI ou chamada pelo workflow" valiam para a preparação, não para o head desta PR. Estado atual e achados da revisão: [D1-AUTHORITY](D1-AUTHORITY.md).
+
 ## D1 — implementação candidata, não integrada
 
 - scripts/option_c_focus_candidate.py: verificador isolado de novas intenções governance-docs e option-c-delivery, autorização assinada vinculada a repo, PR, base, head, policy digest e paths exatos; verificação de assinatura com OpenSSL, janela de validade e consulta obrigatória a status atual confiável. Diff Git real: somente A/M de arquivos regulares 100644; renames como D+A, remoções e modos especiais rejeitados. Allowlist explícita na política confiável; interseção com protected paths rejeitada para entrega normal. Metadata não concede autorização; recibo de escopo não concede certificação, aprovação, merge ou cross-repo write.

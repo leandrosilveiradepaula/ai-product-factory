@@ -1,5 +1,7 @@
 # D1 — correção real de segurança e caminho de transição proposto
 
+> **Histórico (preparação de 09/12).** A PR #1723 implementou depois a ligação no workflow e o roteador; ver [D1-AUTHORITY](D1-AUTHORITY.md) para o estado vigente.
+
 Preparação isolada, sem PR, merge, mudança de ruleset, alteração de workflow ou aprovação de Start. Base de referência: 4377ca195a8ba6fd3992227bd3b357e2332ab19d.
 
 ## Defeito confirmado

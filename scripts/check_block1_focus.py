@@ -46,7 +46,10 @@ ROOT_FILES = frozenset({"AGENTS.md", "MEMORY.md", "PROJECT_PLAN.md", "README.md"
                         "pyproject.toml", ".env.example", "requirements.txt",
                         "requirements-dev.txt", "package.json", "package-lock.json"})
 SENSITIVE = ("supabase/migrations/", "supabase/functions/",
-             "apps/console/", ".github/workflows/")
+             "apps/console/", ".github/workflows/",
+             # The focus guard and the Option C trust root admit future PRs;
+             # changing them always requires the explicit human-review gate.
+             "scripts/check_block1_focus.py", "scripts/option_c_")
 
 
 class FocusDenied(ValueError):

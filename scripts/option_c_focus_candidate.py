@@ -29,6 +29,11 @@ def need(ok, reason):
         raise Denied(reason)
 
 
+def lf(text):
+    """PR bodies edited on the web may use CRLF; parse metadata on LF only."""
+    return text.replace('\r\n', '\n') if type(text) is str else text
+
+
 def pairs(items):
     result = {}
     for key, value in items:
@@ -120,7 +125,7 @@ def verify(*, event, repository, base, head, root, policy_bytes,
     need(type(body) is str and 0 < len(body) <= 60000, 'invalid_metadata')
     meta = {}
     for key, val in re.findall(r'^Factory-([A-Za-z-]+):[ \t]*(.+?)[ \t]*$',
-                               body, re.M):
+                               lf(body), re.M):
         need(key not in meta, 'duplicate_metadata')
         meta[key] = val.strip()
     need(set(meta) == {'Intent', 'Authorization', 'Scope', 'Cross-Repo', 'Human-Gates'}

@@ -74,6 +74,17 @@ class ExactDiffRenameSecurity(unittest.TestCase):
         self.assertFalse(receipt["production_release_authorized"])
         self.assertFalse(receipt["cross_repo_writes_authorized"])
 
+    def test_trust_root_and_guard_require_human_gate(self):
+        for path in ("scripts/check_block1_focus.py", "scripts/option_c_ci_trust.json",
+                     "scripts/option_c_ci_authority.py", "scripts/option_c_focus_candidate.py"):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(GUARD.FocusDenied,
+                                            "protected_path_without_human_gate"):
+                    GUARD.verify(self.event(), GUARD.REPOSITORY, self.base, self.head,
+                                 [path, "tests/test_x.py"])
+                self.assertTrue(GUARD.verify(self.event(True), GUARD.REPOSITORY, self.base,
+                                             self.head, [path])["scope_guard_passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

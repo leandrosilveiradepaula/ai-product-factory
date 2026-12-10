@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -85,6 +86,31 @@ class LiveAuthority(unittest.TestCase):
         self.assertTrue(r['scope_guard_passed'])
         self.assertFalse(r['production_release_authorized'])
         self.assertFalse(r['certification_pass_claimed'])
+
+    def test_crlf_body_from_web_editor_is_parsed(self):
+        crlf = self.event['pull_request']['body'].replace('\n', '\r\n')
+        self.event['pull_request']['body'] = crlf
+        self.data['/pulls/10']['body'] = crlf
+        self.assertTrue(self.invoke()['scope_guard_passed'])
+        with patch.object(ci, 'verify_live', return_value={'routed': 'option-c'}) as live:
+            receipt = ci.dispatch(event=self.event, repository_name=ci.REPO, base=self.base,
+                                  head=self.head, root=self.root,
+                                  config_loader=lambda: self.config, get_loader=lambda: self.get)
+        self.assertEqual(receipt, {'routed': 'option-c'})
+        live.assert_called_once()
+
+    def test_cli_reports_specific_denial_reason(self):
+        event = Path(self.root) / 'event.json'
+        self.event['pull_request']['body'] = 'Factory-Intent: governance-docs\nFactory-Authorization: ghc-1'
+        event.write_text(json.dumps(self.event))
+        script = Path(ci.__file__).resolve()
+        out = subprocess.run([sys.executable, '-I', '-B', str(script), '--event', str(event),
+                              '--repository', ci.REPO, '--base', self.base, '--head', self.head,
+                              '--worktree', str(self.root)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 2)
+        result = json.loads(out.stdout)
+        self.assertEqual(result['reason'], 'option_c_authority_disabled')
+        self.assertFalse(result['certification_pass_claimed'])
 
     def test_disabled_never_acquires_network(self):
         self.config['enabled'] = False
