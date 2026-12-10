@@ -183,3 +183,10 @@ Leitura e preparo sem alteração de produção e sem chamada paga. Rascunhos no
 - **Observação:** o repositório Financeiro tem integração Vercel pré-existente; merges na main podem publicar. Nada de deploy foi alterado.
 - **Rollback:** Financeiro em `/root/infodive-product-objective-handoffs/fin-openai-exec-20261210T061922Z/` (remover drop-ins 95, restaurar state.json, reabilitar r34, daemon-reload); executor CRM anterior em `crm-openai-exec-update-20261210T061811Z/`.
 - **Estado:** P0.3 e P0.4 concluídos com entregas reais integradas (CRM #312, Financeiro #92). P0.5 em observação: ambos seguem ligados e escolhendo tarefas sozinhos. Próximas ações: acompanhar reparo da #313, decidir com o proprietário o destino da #311 e a eventual reconciliação das reservas UNCERTAIN (saldo limita ~3 runs por agente).
+
+## 14. Continuidade comprovada e parada por orçamento (10/12/2026, leitura 11:45 UTC)
+
+- **P0.5 evidenciado:** desde 06:20 UTC o CRM fez 13 execuções API e integrou 7 PRs (#312–#318, última 09:46 UTC); o Financeiro fez 17 execuções e integrou 15 PRs (#92–#106, última 08:06 UTC), todas com CI verde e auto-merge, escolhendo tarefas sozinhos. Sem erro do executor/isolamento. (#319–#321 do crm-infodive vieram de outra frente, não do agente.)
+- **Parada:** guard recusou lançamentos (BUDGET_GUARD_INSUFFICIENT) — CRM 09:48 UTC (saldo US$ 0,38), Financeiro ~08:08 UTC (US$ 0,33), abaixo da reserva de 0,40. Composição: liquidado hoje a 2× a tarifa oficial CRM 1,29 / Fin 1,44 (real ≈ US$ 1,37 somados); reservas UNCERTAIN antigas CRM 2,58 / Fin 2,52.
+- **Efeito colateral:** cada recusa do guard conta como falha no controle original → bloqueadas por limite de tentativas: CRM contracts-automations e operations; Financeiro última auditoria. #311 (CRM) aberta com CI vermelho, anterior ao ajuste do executor.
+- **Decisão pendente do proprietário (11:50 UTC):** teto/orçamento e liberação das reservas UNCERTAIN. Depois: desbloquear as 3 tarefas (backup), fechar #311, acompanhar primeiro job de cada agente.
