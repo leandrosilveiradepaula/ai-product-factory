@@ -32,3 +32,10 @@ A Factory já tem o mecanismo de handoff do contrato (`manual_codex_handoff.py`,
 3. **Agente → Factory (recibo):** a Factory localiza a PR pelo marcador (aberta ou já integrada), confere checks no SHA exato e merge observado no GitHub e projeta o estado. Ajuste necessário: hoje `find_open_pull_request_containing` só vê PR aberta e o agente faz auto-merge.
 
 Pendências de decisão e evidência: política de merge das PRs vindas da Factory; código de admissão real dos agentes (leitura na VPS pendente); D1 merge/ativação.
+
+## 10/12/2026, ~13:10 UTC — decisões e D1
+
+- **Decisão do Leandro (12:36 UTC):** PRs originadas de tarefas da Factory seguem o auto-merge do agente com CI exato; a Factory só observa o merge. O adaptador usa `merge_policy = agent_auto_merge_exact_ci`.
+- **D3 antecipado (autoria Claude Code, não do agente residente):** `src/ai_product_factory/resident_agent_handoff.py` + `tests/test_resident_agent_handoff.py` (15 testes). Envelope v1 com digest, issue idempotente por `Factory-Task:`/`Factory-Envelope:`, recibo tipado a partir do GitHub (queued, validating, repairing, awaiting_merge, integrated, candidate_closed, closed_without_candidate, uncertain). Desligado por padrão (`FACTORY_RESIDENT_HANDOFF_ENABLED`, `FACTORY_RESIDENT_HANDOFF_TARGETS`). Ainda não ligado ao runner nem ao Supabase.
+- **#1723:** revisão independente por subagente separado (pedido do Leandro): aprovada com correções menores. Correções no commit `16dcea5` da própria PR: guardião e `scripts/option_c_*` em SENSITIVE; CRLF; motivo do bloqueio; teste do roteador; docs históricas; revogação = excluir comentário. Aberto para DEC-02: workflow de `pull_request` vem do candidato e ruleset exige 0 aprovações.
+- **Acesso VPS:** a nuvem deste projeto (ambiente padrão) recusa conexão na porta 22; só via computador do Leandro (Remote Control) ou ambiente com rede ampla.
