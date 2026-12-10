@@ -46,7 +46,10 @@ ROOT_FILES = frozenset({"AGENTS.md", "MEMORY.md", "PROJECT_PLAN.md", "README.md"
                         "pyproject.toml", ".env.example", "requirements.txt",
                         "requirements-dev.txt", "package.json", "package-lock.json"})
 SENSITIVE = ("supabase/migrations/", "supabase/functions/",
-             "apps/console/", ".github/workflows/")
+             "apps/console/", ".github/workflows/",
+             # The focus guard and the Option C trust root admit future PRs;
+             # changing them always requires the explicit human-review gate.
+             "scripts/check_block1_focus.py", "scripts/option_c_")
 
 
 class FocusDenied(ValueError):
@@ -154,6 +157,9 @@ def exact_diff(root: Path, base: str, head: str) -> list[str]:
             raise FocusDenied("checkout_not_exact_pr_head")
         result = subprocess.run(
             ["git", "-C", str(root), "diff", "--name-only", "-z",
+             # Include both endpoints of a rename as deletion + addition.
+             # Candidate/configured diff drivers must not hide protected paths.
+             "--no-renames", "--no-ext-diff", "--no-textconv",
              "--diff-filter=ACDMRTUXB", base + "..." + head],
             capture_output=True, check=True, timeout=20)
         return [path.decode("utf-8", "strict") for path in result.stdout.split(b"\0") if path]
