@@ -50,3 +50,8 @@ Pendências de decisão e evidência: política de merge das PRs vindas da Facto
 ### Consequência para o desenho
 - Financeiro: o recibo pode se ligar pela linha `Issue: <n>` da PR (issue ligada ao digest do envelope), sem mudar o corpo de PR do agente. Único delta necessário no agente: aceitar também issues do app da Factory que tragam envelope válido (hoje só aceita o dono).
 - D2 (instância dedicada ao repo da Factory) tem bloqueios concretos: recusa explícita na l.22, `DENY` de `scripts/`/`.github/`, paginação com milhares de issues, `worker.lock` global e memória para um worker por vez. Prioridade proposta: D4 com o Financeiro antes de D2.
+
+## 10/12/2026, 12:53 UTC — #1723 integrada (merge humano)
+
+- main `e3da6eff18f6b743064ccc520da99a3a5cf47033`. Roteador Opção C ativo no workflow a partir da base; `option_c_ci_trust.json` com `enabled=false`; guardião e `scripts/option_c_*` exigem human-review. O `worker-rollout` da VPS deve atualizar o worker para esse SHA (verificar).
+- **D1 ainda não fechado:** falta ativar a autoridade (issue de autoridade do dono, par de chaves RSA com a privada sob custódia do dono, política de paths) por uma PR separada que altera `scripts/option_c_ci_trust.json`, e decidir DEC-02 (workflow vem do candidato; ruleset com 0 aprovações). Sem ativação, PRs só-documentação (pacote Opção C) e entregas `option-c-delivery` não passam no guardião.
