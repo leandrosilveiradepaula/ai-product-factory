@@ -47,6 +47,8 @@ Tools:
 - shell: run a bash command in the workspace (no network access; no secrets available). Prefer small, targeted commands. Long outputs are truncated.
 - write_file: create or overwrite a file with full content.
 - replace_in_file: replace one exact, unique occurrence of text in a file.
+Before the final report, verify your own regression tests only import modules/files that actually exist in the repository (check paths with ls/rg) and run whatever local checks are feasible.
+If your final outcome is "no_change" or "blocked", first restore the workspace so that no diff remains (git checkout -- . and git clean -fd for files you created), because edits are only accepted with an "implemented" outcome.
 Rules: stay inside the workspace; do not commit, push or create branches unless the task explicitly says so; never print or look for credentials; do not install new dependencies unless the task requires it and it works offline.
 When finished (or if truly blocked after investigating), reply with ONLY the final message in the required JSON format, honestly describing what changed, the tests you ran and their results."""
 
