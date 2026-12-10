@@ -417,9 +417,21 @@ def reconcile(env: TaskEnvelope, github: HandoffGitHub) -> Receipt:
     issue_state = issue.state if issue else None
     ignored: list[int] = []
     candidates: list[PullRef] = []
+    # Agents that predate the markers cite their source issue as "Issue: <n>"
+    # (resident engine). The issue itself is bound to this envelope digest.
+    issue_line = re.compile(rf"^Issue: #?{issue_no}[ \t]*$", re.M) if issue_no else None
+    seen: dict[int, PullRef] = {}
     for pr in github.pulls_with_text(env.marker):
-        valid = (bound in pr.body and env.marker in pr.body
-                 and pr.base_ref == env.target_branch and pr.head_repository == env.repository)
+        seen[pr.number] = pr
+    if issue_no:
+        for pr in github.pulls_with_text(f"Issue: {issue_no}"):
+            seen.setdefault(pr.number, pr)
+    for pr in seen.values():
+        body = pr.body.replace("\r\n", "\n")
+        cites = ((bound in body and env.marker in body)
+                 or (issue_line is not None and issue_line.search(body) is not None))
+        valid = (cites and pr.base_ref == env.target_branch
+                 and pr.head_repository == env.repository)
         (candidates if valid else ignored).append(pr if valid else pr.number)
     base = dict(task_id=env.task_id, idempotency_key=key, issue_number=issue_no,
                 issue_state=issue_state, ignored_pulls=tuple(sorted(ignored)))

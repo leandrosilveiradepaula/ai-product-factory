@@ -180,6 +180,20 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(r.state, "queued")
         self.assertEqual(r.ignored_pulls, (8, 9, 10, 11))
 
+    def test_resident_engine_issue_line_binds_to_dispatched_issue(self):
+        n = self.gh.issues[0].number
+        self.gh.pulls = [pr(self.env, 20, merged=True,
+                            body=f"Source-only owner-authorized candidate.\r\n\r\nIssue: {n}\r\n\r\nResumo."),
+                         pr(self.env, 21, merged=True, body=f"Issue: {n + 1}\n")]
+        self.gh.runs[SHA_A] = GREEN
+        r = h.reconcile(self.env, self.gh)
+        self.assertEqual((r.state, r.pr_number), ("integrated", 20))
+
+    def test_issue_line_without_dispatched_issue_is_not_trusted(self):
+        self.gh.issues = []
+        self.gh.pulls = [pr(self.env, 20, merged=True, body="Issue: 101\n")]
+        self.assertEqual(h.reconcile(self.env, self.gh).state, "not_dispatched")
+
     def test_closed_outcomes_and_double_merge(self):
         self.gh.pulls = [pr(self.env, state="closed")]
         self.assertEqual(h.reconcile(self.env, self.gh).state, "candidate_closed")
