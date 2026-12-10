@@ -190,3 +190,13 @@ Leitura e preparo sem alteração de produção e sem chamada paga. Rascunhos no
 - **Parada:** guard recusou lançamentos (BUDGET_GUARD_INSUFFICIENT) — CRM 09:48 UTC (saldo US$ 0,38), Financeiro ~08:08 UTC (US$ 0,33), abaixo da reserva de 0,40. Composição: liquidado hoje a 2× a tarifa oficial CRM 1,29 / Fin 1,44 (real ≈ US$ 1,37 somados); reservas UNCERTAIN antigas CRM 2,58 / Fin 2,52.
 - **Efeito colateral:** cada recusa do guard conta como falha no controle original → bloqueadas por limite de tentativas: CRM contracts-automations e operations; Financeiro última auditoria. #311 (CRM) aberta com CI vermelho, anterior ao ajuste do executor.
 - **Decisão pendente do proprietário (11:50 UTC):** teto/orçamento e liberação das reservas UNCERTAIN. Depois: desbloquear as 3 tarefas (backup), fechar #311, acompanhar primeiro job de cada agente.
+
+## 15. Reconciliação de orçamento, religamento e painel (10/12/2026, 11:48–12:15 UTC)
+
+- **Decisão escrita do proprietário (11:48 UTC, "confirmo"):** manter teto US$ 4,75/agente; liberar as 6 reservas UNCERTAIN; tarifa oficial gpt-6.1-terra; fechar CRM #311.
+- **Reservas:** encerradas sem apagar linhas, com método/evidência: job 16 CRM = 0 (HTTP 400 antes de inferência); 5 do R2 sem response id = US$ 0,19 cada (maior custo real observado por execução; corrigível com o painel de uso da OpenAI). Backup: `/root/infodive-product-objective-handoffs/budget-reconcile-20261210T114901Z/`.
+- **Tarifa:** guards passaram à tarifa oficial (0,50/0,025/2,50 USD/MTok); execuções de hoje re-liquidadas. Gasto real API hoje: CRM US$ 0,73, Financeiro US$ 0,91. Saldo após reconciliação: CRM ≈ 2,93 (+0,40 em execução), Financeiro ≈ 2,63.
+- **Desbloqueio:** CRM contracts-automations e operations, Financeiro última auditoria (só falhas por BUDGET_GUARD_INSUFFICIENT zeradas). #311 fechada; bloco comercial refeito em branch nova.
+- **Religados 11:50 UTC:** Financeiro integrou #107, #108, #109 (CI verde, auto-merge); CRM integrou #325 (validate, postgres 16/17, e2e).
+- **Painel:** lia arquivos do R2. Coletor e textos ajustados via drop-ins `92-recovery-openai-exec.conf` (painel e coletor); mostra estado real, executor openai-exec, modelo, política auto-merge, última PR, execuções, custo, saldo e fila. Rollback: remover os drop-ins 92 e daemon-reload; backup `panel-recovery-20261210T115317Z/`.
+- **Limitação conhecida:** sem saldo, o guard recusa e o controle original conta falha; após 3 recusas a tarefa bloqueia e precisa ser desbloqueada (resolver exigiria editar o código original). Ritmo atual ≈ 8 h por US$ 3 por agente.
