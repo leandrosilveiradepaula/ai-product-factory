@@ -65,6 +65,24 @@ class PrivateChatTests(unittest.TestCase):
         self.assertNotIn("test-sentinel-not-real", repr(provider))
         self.assertNotIn("10.66.66.1", repr(provider))
 
+    def test_compact_edit_context_is_not_double_encoded(self):
+        captured = []
+        def fake(method,url,headers,body,timeout):
+            captured.append(json.loads(json.loads(body)["messages"][0]["content"]))
+            return 200, {"choices":[{"message":{"content":"{}"}}],
+                         "usage":{"prompt_tokens":10,"completion_tokens":2}}
+        provider = build_sql_infodive_provider(env=ENV, transport=fake)
+        ctx={"private_partition_protocol":"private_exact_edit_v2",
+             "target_source":{"path":"app/code.js","rows":[[0,"const x=1;\\n"]]},
+             "partition":{"target":"app/code.js"}}
+        request=ModelRequest(task_id="t",objective="edit",context=json.dumps(ctx),
+                             files=("app/code.js",),output_schema={"type":"object"})
+        provider.execute(request)
+        self.assertEqual(captured[0]["context"],ctx)
+        provider.execute(ModelRequest(task_id="t",objective="other",context=json.dumps(ctx),
+                                      files=("different.js",),output_schema={"type":"object"}))
+        self.assertIsInstance(captured[1]["context"],str)
+
     def test_output_cap_and_explicit_finish_reason_are_retained(self):
         for reason, tokens, reached, truncated in (
             ("length", 4096, True, True),
