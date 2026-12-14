@@ -62,3 +62,9 @@ Pendências de decisão e evidência: política de merge das PRs vindas da Facto
 - Issue de autoridade #1730 (aberta, do dono). PR #1731 (`claude/option-c-activation`): `option_c_ci_trust.json` habilitado, política com caminhos exatos, `scripts/option_c_sign_grant.py`; CI verde; aguarda merge humano.
 - Branches prontas para depois da ativação: `claude/option-c-docs` (pacote Opção C aditivo: root AGENTS/MEMORY/PROJECT_PLAN só recebem seção nova; cópias completas em `docs/option-c/AGENTS_OPTION_C.md`, `PROJECT_PLAN.md`, `MEMORY.md`, porque substituir os arquivos da main quebrava 5 testes legados) e `claude/option-c-delivery` (adaptador + teste; suíte completa local 3486 passed, 1 falha ambiental pré-existente deselecionada).
 - Fluxo por PR: comentário-placeholder na #1730 → dono roda o assinador com `--pr`/`--comment-id` → comentário editado com o JSON → corpo da PR com `Factory-Authorization: ghc-<id>`.
+
+## 14/12/2026 — primeira tarefa D4 (FIN-001)
+
+- Leandro escolheu (18:12 UTC) a tarefa "Busca e filtro no histórico de consultas" para o Agente-Financeiro.
+- Envelope: `docs/option-c/envelope-fin-001.json` (base main 8f11053, validade 21/12, risco baixo, caminhos restritos a QueryHistoryPanel/lib/history e testes). Render validado: idempotency_key a64eba09…3c3c.
+- Despacho bloqueado até: (1) ajuste de intake no engine do Financeiro aplicado via PC do Leandro; (2) app da Factory com issues:write no Agente-Financeiro. Estado em 14/12 18:15 UTC: PC offline, #1731 aberta.
