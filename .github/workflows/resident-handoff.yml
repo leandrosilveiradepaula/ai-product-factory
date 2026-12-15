@@ -4,7 +4,8 @@ name: resident-handoff
 # Manual dispatch only. Disabled unless the repository variable
 # FACTORY_RESIDENT_HANDOFF_ENABLED is "true" and the target repository is listed
 # in FACTORY_RESIDENT_HANDOFF_TARGETS. The envelope is read from the default
-# branch only. The adapter never merges, edits or closes anything.
+# branch only (symlinks refused). The adapter only opens or reads the task
+# issue in the listed agent repository; it never merges, edits or closes anything.
 
 on:
   workflow_dispatch:
@@ -49,5 +50,6 @@ jobs:
           set -euo pipefail
           [[ "$MODE" =~ ^(dispatch|reconcile)$ ]]
           [[ "$ENVELOPE" =~ ^docs/option-c/envelopes/[A-Za-z0-9._-]+\.json$ ]]
-          test -f "$ENVELOPE"
+          test -f "$ENVELOPE" && test ! -L "$ENVELOPE"
+          [[ "$(realpath "$ENVELOPE")" == "$PWD/docs/option-c/envelopes/"* ]]
           PYTHONPATH=src python -m ai_product_factory.resident_agent_handoff --mode "$MODE" --envelope "$ENVELOPE"

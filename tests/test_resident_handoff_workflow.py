@@ -23,6 +23,10 @@ class ResidentHandoffWorkflow(unittest.TestCase):
         self.assertNotIn("${{ inputs.", TEXT.split("run: |", 1)[1])
         self.assertIn("docs/option-c/envelopes/", TEXT)
 
+    def test_symlink_and_path_escape_are_refused(self):
+        self.assertIn('test ! -L "$ENVELOPE"', TEXT)
+        self.assertIn('realpath "$ENVELOPE"', TEXT)
+
     def test_fin_001_envelope_is_valid_for_the_adapter(self):
         import json
         import sys
