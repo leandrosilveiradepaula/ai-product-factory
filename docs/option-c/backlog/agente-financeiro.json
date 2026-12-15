@@ -175,6 +175,176 @@
       "dependencies": [
         "FIN-004"
       ]
+    },
+    {
+      "task_id": "FIN-006",
+      "title": "Botão Limpar no campo da pergunta",
+      "objective": "Botão para limpar a pergunta digitada, sem apagar o histórico nem o resultado atual.",
+      "acceptance_criteria": [
+        "Botão visível só com texto digitado",
+        "Foco volta ao campo",
+        "Nome acessível em português",
+        "Testes cobrindo o botão"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/QuestionInput.tsx",
+        "tests/"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-005"
+      ]
+    },
+    {
+      "task_id": "FIN-007",
+      "title": "Contador de linhas na tabela de resultados",
+      "objective": "Mostrar acima da tabela o total de linhas retornadas, com singular e plural corretos.",
+      "acceptance_criteria": [
+        "Texto 'N linhas' visível",
+        "Singular para 1 linha",
+        "Sem alterar a tabela",
+        "Testes cobrindo 0, 1 e N"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultTable.tsx",
+        "tests/"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-006"
+      ]
+    },
+    {
+      "task_id": "FIN-008",
+      "title": "Confirmar antes de limpar o histórico de consultas",
+      "objective": "Pedir confirmação inline (sem janela do navegador) antes de apagar todo o histórico.",
+      "acceptance_criteria": [
+        "Confirmar e Cancelar visíveis",
+        "Cancelar mantém o histórico",
+        "Confirmar limpa",
+        "Testes cobrindo os dois caminhos"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/QueryHistoryPanel.tsx",
+        "lib/history.ts",
+        "tests/"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-007"
+      ]
+    },
+    {
+      "task_id": "FIN-009",
+      "title": "Exemplo de pergunta preenche o campo sem enviar",
+      "objective": "Clicar num exemplo apenas preenche a pergunta e leva o foco ao campo, sem gerar SQL.",
+      "acceptance_criteria": [
+        "Clique preenche o campo",
+        "Não dispara geração",
+        "Foco no campo",
+        "Testes cobrindo o comportamento"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ExampleQuestions.tsx",
+        "tests/"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-008"
+      ]
+    },
+    {
+      "task_id": "FIN-010",
+      "title": "Mensagem de erro com orientação de próximo passo",
+      "objective": "Mensagens de erro exibem uma linha de orientação em português (tentar de novo, revisar a pergunta), sem expor detalhes técnicos.",
+      "acceptance_criteria": [
+        "Orientação visível em erros",
+        "Detalhes técnicos não exibidos",
+        "Testes cobrindo ao menos dois tipos de erro"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ErrorMessage.tsx",
+        "tests/"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-009"
+      ]
     }
   ],
   "no_change_ok": [

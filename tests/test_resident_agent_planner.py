@@ -169,3 +169,15 @@ class Planner(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FinanceiroBacklogFileTest(unittest.TestCase):
+    def test_committed_backlog_is_valid_and_a_single_chain(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "docs/option-c/backlog/agente-financeiro.json"
+        bl = p.load_backlog(json.loads(path.read_text(encoding="utf-8")))
+        items = bl["items"] if isinstance(bl, dict) else bl.items
+        ids = [i["task_id"] if isinstance(i, dict) else i.task_id for i in items]
+        self.assertEqual(ids, [f"FIN-{n:03d}" for n in range(1, 11)])
