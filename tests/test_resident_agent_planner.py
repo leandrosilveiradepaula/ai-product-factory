@@ -1,0 +1,119 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from ai_product_factory import resident_agent_handoff as h
+from ai_product_factory import resident_agent_planner as p
+from tests.test_resident_agent_handoff import FakeGitHub, REPO, SHA_A, SHA_M, GREEN, pr
+
+NOW = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
+TARGETS = frozenset({REPO})
+
+
+def item(task_id, deps=()):
+    return {"task_id": task_id, "title": f"Tarefa {task_id}", "objective": f"Objetivo {task_id}",
+            "acceptance_criteria": ["Critério verificável"], "dependencies": list(deps)}
+
+
+def backlog(*items, **over):
+    data = {"schema": 1, "project_key": "agente-financeiro", "repository": REPO,
+            "authorization_ref": "decisão do dono 15/12/2026", "requirements_ref": "README",
+            "expiry_days": 7, "max_dispatch_per_day": 2, "stall_hours": 24,
+            "items": list(items) or [item("FIN-010"), item("FIN-011"), item("FIN-012")]}
+    data.update(over)
+    return p.load_backlog(data)
+
+
+def run(bl, gh, now=NOW):
+    return p.plan(bl, gh, targets=TARGETS, main_sha=lambda: SHA_A, now=now)
+
+
+def env_for(bl, task_id, now=NOW):
+    it = next(i for i in bl["items"] if i["task_id"] == task_id)
+    return p._envelope(bl, it, base_sha=SHA_A, now=now)
+
+
+class Planner(unittest.TestCase):
+    def test_dispatches_first_ready_item_only(self):
+        gh = FakeGitHub()
+        out = run(backlog(), gh)
+        self.assertEqual(out["status"], "dispatched")
+        self.assertEqual(out["dispatch"]["task_id"], "FIN-010")
+        self.assertEqual(gh.created, 1)
+
+    def test_waits_while_a_task_is_in_flight(self):
+        bl, gh = backlog(), FakeGitHub()
+        run(bl, gh)
+        again = run(bl, gh, NOW + timedelta(hours=1))
+        self.assertEqual((again["status"], again["reason"]), ("waiting", "task_in_flight"))
+        self.assertEqual(gh.created, 1)
+
+    def test_reports_stalled_task_without_redispatching(self):
+        bl, gh = backlog(), FakeGitHub()
+        run(bl, gh)
+        later = run(bl, gh, NOW + timedelta(hours=30))
+        self.assertEqual(later["stalled"], ["FIN-010"])
+        self.assertEqual(gh.created, 1)
+
+    def test_next_item_after_integration(self):
+        bl, gh = backlog(), FakeGitHub()
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, merged=True))
+        gh.runs[SHA_A] = GREEN
+        out = run(bl, gh, NOW + timedelta(hours=2))
+        self.assertEqual(out["dispatch"]["task_id"], "FIN-011")
+
+    def test_closed_without_merge_is_reported_and_never_redispatched(self):
+        bl, gh = backlog(), FakeGitHub()
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, state="closed"))
+        out = run(bl, gh, NOW + timedelta(hours=2))
+        self.assertIn("FIN-010", out["needs_attention"])
+        self.assertEqual(out["dispatch"]["task_id"], "FIN-011")
+        ids = [i.body.split("\n")[0] for i in gh.issues]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_dependency_blocks_until_integrated(self):
+        bl = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]))
+        gh = FakeGitHub()
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, state="open"))
+        out = run(bl, gh, NOW + timedelta(hours=1))
+        self.assertEqual(out["reason"], "task_in_flight")
+
+    def test_daily_limit(self):
+        bl, gh = backlog(max_dispatch_per_day=1), FakeGitHub()
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, merged=True))
+        gh.runs[SHA_A] = GREEN
+        out = run(bl, gh, NOW + timedelta(hours=2))
+        self.assertEqual(out["reason"], "daily_dispatch_limit")
+
+    def test_blocked_when_target_not_enabled(self):
+        out = p.plan(backlog(), FakeGitHub(), targets=frozenset(), main_sha=lambda: SHA_A, now=NOW)
+        self.assertEqual(out["reason"], "target_not_enabled")
+
+    def test_idle_when_backlog_exhausted(self):
+        bl, gh = backlog(item("FIN-010")), FakeGitHub()
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, merged=True))
+        gh.runs[SHA_A] = GREEN
+        self.assertEqual(run(bl, gh, NOW + timedelta(days=2))["status"], "idle")
+
+    def test_backlog_validation(self):
+        with self.assertRaises(h.HandoffRejected):
+            p.load_backlog({"schema": 1})
+        with self.assertRaises(h.HandoffRejected):
+            backlog(item("FIN-010"), item("FIN-010"))
+        with self.assertRaises(h.HandoffRejected):
+            backlog(item("FIN-010", deps=["FIN-999"]))
+        with self.assertRaises(h.HandoffRejected):
+            backlog(expiry_days=30)
+
+
+if __name__ == "__main__":
+    unittest.main()

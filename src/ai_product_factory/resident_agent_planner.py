@@ -1,0 +1,155 @@
+"""Autonomous planner: the Factory chooses and dispatches the next product task.
+
+Product intent lives in a Factory-owned backlog file (ordered items, each with
+objective, acceptance criteria and path scope). On every run the planner reads
+GitHub facts only (task issues, PRs, check runs, observed merges), keeps at
+most ONE task in flight per agent, never re-dispatches a task that was closed
+without merge (it is reported for attention), and opens the next ready item
+through the existing handoff adapter. No person is asked per task.
+
+Cost control stays with the agent's own budget guard; the planner adds a single
+in-flight slot, a per-day dispatch limit and a stall report. Disabled unless
+the handoff is enabled for the repository (FACTORY_RESIDENT_HANDOFF_*).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+from .resident_agent_handoff import (
+    HandoffGitHub, HandoffRejected, RestHandoffGitHub, TaskEnvelope, dispatch,
+    enabled_targets, parse_issue_envelope, reconcile, task_marker,
+)
+
+IN_FLIGHT = frozenset({"queued", "validating", "repairing", "awaiting_merge", "uncertain"})
+FAILED = frozenset({"candidate_closed", "closed_without_candidate"})
+_TOP = {"schema", "project_key", "repository", "authorization_ref", "requirements_ref",
+        "expiry_days", "max_dispatch_per_day", "stall_hours", "items"}
+_ITEM = {"task_id", "title", "objective", "acceptance_criteria", "priority", "risk_class",
+         "allowed_paths", "protected_paths", "out_of_scope", "dependencies"}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def load_backlog(data: object) -> dict[str, Any]:
+    if not isinstance(data, dict) or set(data) != _TOP or data["schema"] != 1:
+        raise HandoffRejected("backlog_shape_invalid")
+    for key, lo, hi in (("expiry_days", 1, 14), ("max_dispatch_per_day", 1, 5), ("stall_hours", 1, 240)):
+        if type(data[key]) is not int or not lo <= data[key] <= hi:
+            raise HandoffRejected(f"backlog_{key}_invalid")
+    items = data["items"]
+    if not isinstance(items, list) or not 1 <= len(items) <= 50:
+        raise HandoffRejected("backlog_items_invalid")
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or not set(item) <= _ITEM or "task_id" not in item:
+            raise HandoffRejected("backlog_item_invalid")
+        if item["task_id"] in seen:
+            raise HandoffRejected("backlog_duplicate_task")
+        seen.add(item["task_id"])
+    for item in items:
+        for dep in item.get("dependencies", []):
+            if dep not in seen:
+                raise HandoffRejected("backlog_unknown_dependency")
+    return data
+
+
+def _envelope(backlog: dict[str, Any], item: dict[str, Any], *, base_sha: str, now: datetime) -> TaskEnvelope:
+    data = {
+        "schema_version": 1, "project_key": backlog["project_key"], "repository": backlog["repository"],
+        "requirements_ref": backlog["requirements_ref"], "authorization_ref": backlog["authorization_ref"],
+        "target_branch": "main", "base_sha": base_sha,
+        "expires_at": (now + timedelta(days=backlog["expiry_days"])).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "merge_policy": "agent_auto_merge_exact_ci",
+        "priority": "p2", "risk_class": "low", "allowed_paths": [], "protected_paths": [],
+        "out_of_scope": [], "dependencies": [], "acceptance_criteria": [],
+    }
+    data.update(item)
+    return TaskEnvelope.from_dict(data)
+
+
+def _state_of(item: dict[str, Any], github: HandoffGitHub) -> dict[str, Any]:
+    for issue in github.issues_with_text(task_marker(item["task_id"])):
+        try:
+            env = parse_issue_envelope(issue.body)
+        except HandoffRejected:
+            continue
+        if env.task_id != item["task_id"]:
+            continue
+        receipt = reconcile(env, github)
+        return {"task_id": item["task_id"], "state": receipt.state, "issue_number": receipt.issue_number,
+                "pr_number": receipt.pr_number, "expires_at": env.expires_at}
+    return {"task_id": item["task_id"], "state": "not_dispatched"}
+
+
+def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[str],
+         main_sha: Callable[[], str], now: datetime | None = None) -> dict[str, Any]:
+    now = now or _now()
+    if backlog["repository"] not in targets:
+        return {"status": "blocked", "reason": "target_not_enabled"}
+    states = [_state_of(item, github) for item in backlog["items"]]
+    by_id = {s["task_id"]: s for s in states}
+    attention = [s["task_id"] for s in states if s["state"] in FAILED]
+    in_flight = [s for s in states if s["state"] in IN_FLIGHT]
+    report = {"states": states, "needs_attention": attention}
+    if in_flight:
+        window = timedelta(days=backlog["expiry_days"])
+        stalled = []
+        for s in in_flight:
+            sent = datetime.strptime(s["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) - window
+            if now - sent > timedelta(hours=backlog["stall_hours"]):
+                stalled.append(s["task_id"])
+        return {"status": "waiting", "reason": "task_in_flight", "stalled": stalled, **report}
+    window = timedelta(days=backlog["expiry_days"])
+    recent = 0
+    for s in states:
+        if s.get("expires_at"):
+            sent = datetime.strptime(s["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) - window
+            if now - sent < timedelta(hours=24):
+                recent += 1
+    if recent >= backlog["max_dispatch_per_day"]:
+        return {"status": "waiting", "reason": "daily_dispatch_limit", **report}
+    for item in backlog["items"]:
+        if by_id[item["task_id"]]["state"] != "not_dispatched":
+            continue
+        if any(by_id[d]["state"] != "integrated" for d in item.get("dependencies", [])):
+            continue
+        env = _envelope(backlog, item, base_sha=main_sha(), now=now)
+        result = dispatch(env, github, targets=targets, now=now)
+        return {"status": "dispatched" if result.get("created") else result.get("status"),
+                "dispatch": result, **report}
+    return {"status": "idle", "reason": "backlog_exhausted_or_blocked", **report}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--backlog", required=True)
+    args = parser.parse_args(argv)
+    try:
+        with open(args.backlog, encoding="utf-8") as fh:
+            backlog = load_backlog(json.load(fh))
+        targets = enabled_targets()
+        if not targets:
+            print(json.dumps({"status": "blocked", "reason": "resident_handoff_disabled"}))
+            return 0
+        github = RestHandoffGitHub(backlog["repository"])
+        rest = github._rest
+
+        def main_sha() -> str:
+            return str(rest._call("GET", f"/repos/{backlog['repository']}/commits/main")["sha"])
+
+        out = plan(backlog, github, targets=targets, main_sha=main_sha)
+    except (HandoffRejected, OSError, ValueError, KeyError) as exc:
+        print(json.dumps({"status": "rejected", "reason": f"{type(exc).__name__}:{str(exc)[:160]}"}))
+        return 2
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
