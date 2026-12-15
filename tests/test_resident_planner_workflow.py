@@ -8,14 +8,19 @@ class ResidentPlannerWorkflow(unittest.TestCase):
     def test_disabled_by_default_and_runs_from_default_branch(self):
         self.assertIn("vars.FACTORY_RESIDENT_PLANNER_ENABLED == 'true'", TEXT)
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", TEXT)
-        for forbidden in ("pull_request", "push:", "workflow_run", "id-token"):
+        for forbidden in ("pull_request", "push:", "workflow_run"):
             self.assertNotIn(forbidden, TEXT)
 
     def test_minimal_secret_and_permissions(self):
         self.assertEqual(TEXT.count("secrets."), 1)
         self.assertIn("secrets.FACTORY_GITHUB_TOKEN", TEXT)
         self.assertIn("permissions:\n  contents: read", TEXT)
-        self.assertNotIn("write", TEXT.replace("workflow_dispatch", ""))
+        body = TEXT.replace("workflow_dispatch", "")
+        # The only write is the OIDC identity used to mint the repository-scoped
+        # App token through the Control Plane broker (no contents/issues write).
+        self.assertEqual(body.count(": write"), 1)
+        self.assertIn("id-token: write", body)
+        self.assertIn("./.github/actions/control-plane-oidc", body)
 
     def test_backlog_path_is_fixed(self):
         self.assertIn("docs/option-c/backlog/agente-financeiro.json", TEXT)

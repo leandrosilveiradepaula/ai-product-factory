@@ -27,7 +27,7 @@ REVIEWED_FIXTURES = frozenset({
 # The local CI contract checks both the bytes and the receipt inventory.
 TRUSTED_SCANNER_SHA = "".join(("9bec8", "4d54c", "d51c4", "0de55", "72e31", "d2261", "9330c", "f24fb"))
 TRUSTED_SCANNER_BLOBS = {
- "scripts/audit_block1_complete_tree.py": "".join(("8896a", "c2b5b", "b21f3", "2d4a1", "4bb9b", "e961d", "b344f", "d8271")),
+ "scripts/audit_block1_complete_tree.py": "".join(("bb1f1", "aee91", "10b45", "52ac7", "c53e2", "0d16d", "6756a", "2c854")),
  "scripts/audit_block1_supply_chain.py": "".join(("61f12", "3e9b3", "5b7ab", "a0540", "9b1fa", "4e553", "bc1ca", "dd668")),
  "scripts/audit_block1_credential_exposure.py": "".join(("d9aca", "3b0df", "42dfc", "6350b", "5f862", "3164b", "f51d7", "22f52")),
  ".github/workflows/block1-independent-secrets.yml": "".join(("d0e2a", "53f10", "71f4f", "cc761", "f3a85", "f4cb3", "97424", "773d6")),
