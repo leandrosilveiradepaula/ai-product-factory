@@ -17,6 +17,10 @@ controller remains the only executor. Disabled by default; enabling it does
 not grant merge, deploy, migration or cross-repo authority. Merge follows the
 agent's existing policy (owner decision 10/12/2026: agent auto-merge with
 exact-SHA CI); the Factory only observes it.
+
+Evidence of a real round trip (15/12/2026): task FIN-001 became issue #152 in
+Agente-Financeiro, the agent delivered PR #153 (exact-SHA CI, auto-merge) and
+``reconcile`` returned ``integrated`` with the observed merge commit.
 """
 from __future__ import annotations
 
