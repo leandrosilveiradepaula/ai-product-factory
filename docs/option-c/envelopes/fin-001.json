@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "task_id": "FIN-001",
+  "project_key": "agente-financeiro",
+  "repository": "leandrosilveiradepaula/Agente-Financeiro",
+  "title": "Busca e filtro no histórico de consultas",
+  "objective": "Permitir que o usuário encontre consultas anteriores no painel de histórico (components/QueryHistoryPanel.tsx) digitando parte da pergunta ou do SQL e filtrando por período (hoje, 7 dias, 30 dias, tudo), sem alterar o formato salvo em localStorage (lib/history.ts).",
+  "acceptance_criteria": [
+    "Campo de busca no histórico filtra por texto da pergunta e do SQL, sem diferenciar maiúsculas e acentos.",
+    "Filtro de período com as opções hoje, 7 dias, 30 dias e tudo.",
+    "Mensagem clara quando nenhum item corresponde ao filtro.",
+    "Histórico já salvo continua carregando sem migração.",
+    "Testes cobrindo a função de filtro; npm run lint, test e build passam no CI."
+  ],
+  "priority": "p2",
+  "risk_class": "low",
+  "requirements_ref": "ai-product-factory docs/option-c/REQUIREMENTS_AND_ACCEPTANCE.md",
+  "authorization_ref": "Decisão do Leandro em 14/12/2026 18:12 UTC (card no projeto Factory+agentes)",
+  "expires_at": "2026-12-21T23:59:59Z",
+  "target_branch": "main",
+  "allowed_paths": [
+    "components/QueryHistoryPanel.tsx",
+    "lib/history.ts",
+    "tests/history.test.ts",
+    "tests/query-history-panel.test.tsx"
+  ],
+  "protected_paths": [
+    ".github/",
+    "scripts/",
+    "migrations/",
+    "workflows/",
+    ".env.example",
+    "package.json",
+    "package-lock.json"
+  ],
+  "out_of_scope": [
+    "Integração Watson/n8n",
+    "Persistência no servidor",
+    "Mudança de identidade ou tenant"
+  ],
+  "dependencies": [],
+  "merge_policy": "agent_auto_merge_exact_ci",
+  "base_sha": "8f110533614a933976777cf4b9a6554fa2f5dc3f"
+}
