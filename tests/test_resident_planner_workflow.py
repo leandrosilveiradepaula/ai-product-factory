@@ -24,7 +24,10 @@ class ResidentPlannerWorkflow(unittest.TestCase):
 
     def test_backlog_path_is_fixed(self):
         self.assertIn("docs/option-c/backlog/agente-financeiro.json", TEXT)
-        self.assertNotIn("${{ inputs.", TEXT)
+        # The only input is passed through an env var, never interpolated into the shell script.
+        lines = [l.strip() for l in TEXT.splitlines() if "${{ inputs." in l]
+        self.assertEqual(lines, ["PLANNER_CLOSED_ISSUES: ${{ inputs.closed_issues }}"])
+        self.assertIn('--closed-issues "${PLANNER_CLOSED_ISSUES:-}"', TEXT)
 
 
 if __name__ == "__main__":

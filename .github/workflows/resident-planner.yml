@@ -3,13 +3,19 @@ name: resident-planner
 # The Factory chooses and dispatches the next product task for a resident agent
 # without asking a person. Reads the Factory-owned backlog from the default
 # branch, keeps at most one task in flight, and opens the next ready task through
-# the handoff adapter. Disabled unless the repository variable
+# the handoff adapter. Event-driven: the VPS notifier dispatches this workflow as
+# soon as the agent finishes a task; the cron is only a slow safety net. Disabled unless the repository variable
 # FACTORY_RESIDENT_PLANNER_ENABLED is "true" (and the handoff variables are set).
 
 on:
   schedule:
-    - cron: '17 */3 * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
+    inputs:
+      closed_issues:
+        description: 'Issue numbers the agent ended with NO_CHANGE (set by the VPS notifier)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -38,8 +44,10 @@ jobs:
           FACTORY_RESIDENT_HANDOFF_ENABLED: ${{ vars.FACTORY_RESIDENT_HANDOFF_ENABLED }}
           FACTORY_RESIDENT_HANDOFF_TARGETS: ${{ vars.FACTORY_RESIDENT_HANDOFF_TARGETS }}
           FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
+          PLANNER_CLOSED_ISSUES: ${{ inputs.closed_issues }}
         run: |
           set -euo pipefail
           PYTHONPATH=src python -m ai_product_factory.resident_agent_planner \
-            --backlog docs/option-c/backlog/agente-financeiro.json | tee "$RUNNER_TEMP/plan.json"
+            --backlog docs/option-c/backlog/agente-financeiro.json \
+            --closed-issues "${PLANNER_CLOSED_ISSUES:-}" | tee "$RUNNER_TEMP/plan.json"
           { echo '### resident-planner'; echo '```json'; cat "$RUNNER_TEMP/plan.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
