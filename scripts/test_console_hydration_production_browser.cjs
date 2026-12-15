@@ -10,6 +10,7 @@ const {spawn}=require("node:child_process");
 const http=require("node:http");
 const path=require("node:path");
 const fs=require("node:fs");
+const {pathToFileURL}=require("node:url");
 const root=path.resolve(__dirname,"..");
 const consoleDir=path.join(root,"apps","console");
 const {chromium}=require(path.join(consoleDir,"node_modules","playwright"));
@@ -828,7 +829,7 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
   // This regression exercises real Next/React-rendered paths and backgrounds
   // BEFORE the costly, trusted 44-scan authenticated Preview run. All Supabase
   // responses are local fake GET inventories; this is not certification.
-  const {CONSOLE_ROUTES}=await import(path.join(root,"scripts","console_surface_coverage_contract.mjs"));
+  const {CONSOLE_ROUTES}=await import(pathToFileURL(path.join(root,"scripts","console_surface_coverage_contract.mjs")).href);
   assert.equal(CONSOLE_ROUTES.length,14,"Use exact production surface contract, not a cherry-picked subset");
   const context=await browser.newContext({viewport:{width:1296,height:900},locale:"pt-BR"});
   await context.addCookies([{name:"factory_access_token",value:AUTH_TOKEN,url:appOrigin}]);
@@ -963,7 +964,7 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
         const eligibleAudit=await page.evaluate(async(tags)=>{
           const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
-          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>({id:r.id,targets:r.nodes.map(node=>node.target)}))};
         },tags);
         assert.deepEqual(eligibleAudit,{violations:[],incomplete:[]},"Recovery eligibility must remain accessible");
         fixtureRecoveryEligible=false;
@@ -1024,7 +1025,7 @@ test("B3: sweep the complete Console surface inventory with actual axe on inert 
         await page.addScriptTag({path:path.join(consoleDir,"node_modules","axe-core","axe.min.js")});
         const evidenceAudit=await page.evaluate(async(tags)=>{
           const report=await window.axe.run(document,{runOnly:{type:"tag",values:tags}});
-          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>r.id)};
+          return {violations:report.violations.map(r=>r.id),incomplete:report.incomplete.map(r=>({id:r.id,targets:r.nodes.map(node=>node.target)}))};
         },tags);
         assert.deepEqual(evidenceAudit,{violations:[],incomplete:[]},"Nonempty evidence at "+width+"px");
       }

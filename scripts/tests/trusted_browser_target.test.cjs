@@ -15,6 +15,9 @@ test("correlated Studio target supports its own application title",()=>{
 });
 test("Console retains fixed title independently of login heading",()=>{
   assert.deepEqual(requireTrustedBrowserTarget(consoleTarget),consoleTarget);
+  const alias={...consoleTarget,
+    previewUrl:"https://ai-product-factory-consol-git-46f32e-leandros-projects-102e32ab.vercel.app"};
+  assert.deepEqual(requireTrustedBrowserTarget(alias),alias);
   assert.throws(()=>requireTrustedBrowserTarget({...consoleTarget,expectedTitle:"Dark Channel Studio"}));
   assert.throws(()=>requireTrustedBrowserTarget({...consoleTarget,previewUrl:"https://ai-product-factory-console-any-leandros-projects-102e32ab.vercel.app",expectedTitle:"Other"}));
 });

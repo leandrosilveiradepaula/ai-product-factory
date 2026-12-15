@@ -3,6 +3,7 @@
 import Link,{useLinkStatus} from "next/link";
 import {usePathname} from "next/navigation";
 import type {ReactNode} from "react";
+import {CONSOLE_AREAS} from "./console-contract";
 
 type IconName="overview"|"projects"|"runs"|"queue"|"agents"|"orchestration"|"gates"|"evals"|"deployments"|"usage"|"audit"|"configuration"|"operators";
 
@@ -27,16 +28,17 @@ function Icon({name}:{name:IconName}){
  return <svg viewBox="0 0 24 24" aria-hidden {...common}>{body}</svg>;
 }
 
-// Three destinations for day-to-day work; all technical routes remain one click away.
+// Day-to-day work is product, execution and decisions; diagnostics stay secondary.
 const primaryItems=[
- {href:"/",label:"Visão geral",icon:"overview" as IconName},
- {href:"/projects",label:"Projetos",icon:"projects" as IconName},
- {href:"/gates",label:"Aprovações",icon:"gates" as IconName},
+ {href:"/",label:CONSOLE_AREAS[0].label,icon:"overview" as IconName},
+ {href:"/projects",label:CONSOLE_AREAS[1].label,icon:"projects" as IconName},
+ {href:"/queue",label:CONSOLE_AREAS[2].label,icon:"queue" as IconName},
+ {href:"/gates",label:CONSOLE_AREAS[3].label,icon:"gates" as IconName},
+ {href:"/configuration",label:CONSOLE_AREAS[4].label,icon:"configuration" as IconName},
 ];
 const advancedGroups=[
- {label:"Acompanhar execução",items:[
+ {label:"Detalhes de execução",items:[
   {href:"/runs",label:"Execuções",icon:"runs" as IconName},
-  {href:"/queue",label:"Fila de trabalho",icon:"queue" as IconName},
   {href:"/agents",label:"Agentes",icon:"agents" as IconName},
   {href:"/orchestration",label:"Orquestração",icon:"orchestration" as IconName},
  ]},
@@ -44,10 +46,9 @@ const advancedGroups=[
   {href:"/evals",label:"Avaliações e testes",icon:"evals" as IconName},
   {href:"/deployments",label:"Implantações",icon:"deployments" as IconName},
  ]},
- {label:"Administração",items:[
+ {label:"Administração detalhada",items:[
   {href:"/usage",label:"Modelos e custos",icon:"usage" as IconName},
   {href:"/audit",label:"Auditoria",icon:"audit" as IconName},
-  {href:"/configuration",label:"Configurações",icon:"configuration" as IconName},
   {href:"/admin/operators",label:"Operadores",icon:"operators" as IconName},
  ]},
 ];

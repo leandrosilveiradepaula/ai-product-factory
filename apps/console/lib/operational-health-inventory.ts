@@ -119,6 +119,7 @@ export function summarizeOperationalHealth(
 // A failed attempt is not an active incident, and a registered phase is not readiness.
 export type PortfolioProject = {
  id:string; key:string; name:string; stage:string; active:boolean; updatedAt:string;
+ repository:string|null; preview:{provider:string|null;mode:string|null;required:boolean|null;evidenceSource:string|null;evidenceCommit:string|null}|null;
  controlState:string; activeLeases:number; totalTasks:number; pendingTasks:PortfolioPendingTask[];
 };
 export type PortfolioPendingTask = {
@@ -134,6 +135,17 @@ const controlStates=new Set(["draft","running","pausing","paused","stopping","st
 function requiredText(value:unknown,description:string):string {
  if(typeof value!=="string"||!value.trim())throw new Error("Inventário do portfólio sem "+description+".");
  return value;
+}
+function optionalText(value:unknown):string|null{return typeof value==="string"&&value.trim()?value:null;}
+function previewObservation(value:unknown):PortfolioProject["preview"]{
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ const manifest=value as Record<string,unknown>;
+ const rawPreview=manifest.preview;
+ if(!rawPreview||typeof rawPreview!=="object"||Array.isArray(rawPreview))return null;
+ const preview=rawPreview as Record<string,unknown>;
+ const rawEvidence=preview.evidence;
+ const evidence=rawEvidence&&typeof rawEvidence==="object"&&!Array.isArray(rawEvidence)?rawEvidence as Record<string,unknown>:null;
+ return {provider:optionalText(preview.provider),mode:optionalText(preview.mode),required:typeof preview.required==="boolean"?preview.required:null,evidenceSource:evidence?optionalText(evidence.source):null,evidenceCommit:evidence?optionalText(evidence.commit_sha):null};
 }
 function uniqueRows(rows:OperationalRow[],description:string):Map<string,OperationalRow>{
  const result=new Map<string,OperationalRow>();
@@ -159,7 +171,7 @@ export function summarizePortfolioOverview(
   verifiedTime(row.updated_at);
   const controlState=controls.get(id)||"unavailable";
   if(!controlStates.has(controlState))throw new Error("Controle de execução inválido.");
-  projectMap.set(id,{id,key,name:requiredText(row.name,"nome de projeto"),
+  projectMap.set(id,{id,key,name:requiredText(row.name,"nome de projeto"),repository:optionalText(row.repository),preview:previewObservation(row.manifest),
    stage:requiredText(row.lifecycle_stage,"etapa registrada"),active:row.is_active,
    updatedAt:String(row.updated_at),controlState,activeLeases:0,totalTasks:0,pendingTasks:[]});
  }

@@ -10,20 +10,25 @@ SHELL=(APP/"shell.tsx").read_text(encoding="utf-8")
 HOME=(APP/"page.tsx").read_text(encoding="utf-8")
 PROJECTS=(APP/"projects/page.tsx").read_text(encoding="utf-8")
 PROJECT=(APP/"projects/[key]/page.tsx").read_text(encoding="utf-8")
+WORKSPACE_NAV=(APP/"projects/[key]/workspace-navigation.tsx").read_text(encoding="utf-8")
 CSS=(APP/"globals.css").read_text(encoding="utf-8")
+STATE_SURFACE=(APP/"state-surface.tsx").read_text(encoding="utf-8")
+INVENTORY=(ROOT/"apps/console/lib/operational-health-inventory.ts").read_text(encoding="utf-8")
+CONTROL_PLANE=(ROOT/"apps/console/lib/control-plane.ts").read_text(encoding="utf-8")
 BROWSER=(ROOT/"scripts/capture_authenticated_console.mjs").read_text(encoding="utf-8")
+COMMAND_CENTER=(APP/"command-center.tsx").read_text(encoding="utf-8")
 INTAKE=(APP/"projects/new/intake-form.tsx").read_text(encoding="utf-8")
 NEW_PROJECT=(APP/"projects/new/page.tsx").read_text(encoding="utf-8")
 REVIEW=(APP/"projects/new/review/page.tsx").read_text(encoding="utf-8")
 
 
 class ConsoleInformationArchitectureTests(unittest.TestCase):
-    def test_exactly_three_primary_destinations_all_advanced_routes_preserved(self):
+    def test_five_primary_product_areas_and_advanced_routes_are_preserved(self):
         block=NAV.split("const primaryItems=[",1)[1].split("];",1)[0]
-        self.assertEqual(re.findall(r'href:"([^"]+)"',block),["/","/projects","/gates"])
+        self.assertEqual(re.findall(r'href:"([^"]+)"',block),["/","/projects","/queue","/gates","/configuration"])
         advanced=NAV.split("const advancedGroups=[",1)[1].split("];",1)[0]
-        for route in ("/runs","/queue","/agents","/orchestration","/evals",
-                      "/deployments","/usage","/audit","/configuration","/admin/operators"):
+        for route in ("/runs","/agents","/orchestration","/evals",
+                      "/deployments","/usage","/audit","/admin/operators"):
             with self.subTest(route=route):
                 self.assertIn('href:"'+route+'"',advanced)
         self.assertIn("<details key={pathname} className=\"navAdvanced\" open={advancedActive}>",NAV)
@@ -74,6 +79,17 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertNotIn('getHumanGates(8)',HOME)
         self.assertNotIn('\\${recentRuns.length}',HOME)
 
+    def test_overview_portfolio_uses_persisted_preview_evidence_without_inference(self):
+        for required in ('repository:string|null', 'preview:{provider:string|null',
+                         'function previewObservation', 'evidenceCommit:evidence?optionalText(evidence.commit_sha):null',
+                         'repository:optionalText(row.repository),preview:previewObservation(row.manifest)'):
+            with self.subTest(required=required):
+                self.assertIn(required,INVENTORY)
+        self.assertIn('select:"id,project_key,name,repository,lifecycle_stage,is_active,updated_at,manifest,created_at"',CONTROL_PLANE)
+        self.assertIn('const signal=portfolioSignal({key:p.key,stage:p.stage,active:p.active,updatedAt:p.updatedAt,repository:p.repository,preview:p.preview});',HOME)
+        self.assertIn('className="homeProductFacts"',HOME)
+        self.assertIn('Nenhum Preview verificado foi comprovado neste inventário.',(APP/"console-contract.ts").read_text(encoding="utf-8"))
+
     def test_project_cards_show_stage_not_fabricated_percentages(self):
         self.assertIn('Etapa registrada',PROJECTS)
         self.assertIn('Indicador de posição, não de prontidão',PROJECTS)
@@ -81,6 +97,17 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertNotIn('macroProgress',PROJECTS)
         self.assertNotIn('Progresso pelas 5 macroetapas',PROJECTS)
         self.assertIn('href="/projects/new"',PROJECTS)
+
+    def test_portfolio_filters_only_project_records_without_mutation(self):
+        for required in ('const shownProjects=d.projects.filter(project=>{',
+                         'method="GET" role="search" aria-label="Filtrar produtos"',
+                         'name="q"', 'name="status"',
+                         'Nenhum produto corresponde aos filtros atuais',
+                         'Os dados do Control Plane não foram alterados.',
+                         'href="/projects">Limpar filtros'):
+            with self.subTest(required=required):
+                self.assertIn(required,PROJECTS)
+        self.assertNotIn('onClick=',PROJECTS)
 
     def test_project_actions_are_conditional_and_all_security_surfaces_retained(self):
         self.assertIn('className="projectMoreActions"',PROJECT)
@@ -98,6 +125,21 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
                 self.assertIn(required,PROJECT)
         self.assertIn('Isso não comprova que o HEAD atual permanece igual nem libera produção',PROJECT)
         self.assertIn('A Factory não infere prontidão a partir de CI, Preview, release ou ausência de issues',PROJECT)
+
+    def test_workspace_navigation_targets_exist_even_without_optional_project_records(self):
+        for required in ('id:"project-control"', 'id:"workspace-canvas-title"',
+                         'id:"technical-pendencies"', 'id:"preview-policy"',
+                         'id:"project-history"', 'id:"project-integrations"',
+                         'id="technical-pendencies"', 'id="project-history"',
+                         'id="project-integrations"'):
+            with self.subTest(required=required):
+                self.assertIn(required,WORKSPACE_NAV if required.startswith('id:"') else PROJECT)
+        self.assertIn('Requisitos formais não estão expostos neste inventário.',PROJECT)
+        for required in ('IntersectionObserver', 'window.addEventListener("hashchange",syncHash)',
+                         'aria-current={current===section.id?"location":undefined}',
+                         'role="status" aria-live="polite"'):
+            with self.subTest(required=required):
+                self.assertIn(required,WORKSPACE_NAV)
 
     def test_intake_shows_prompt_first_without_duplicate_users_field(self):
         self.assertIn('className="intakeSteps"',NEW_PROJECT)
@@ -133,6 +175,39 @@ class ConsoleInformationArchitectureTests(unittest.TestCase):
         self.assertIn('mobile quick navigation is incomplete',BROWSER)
         self.assertIn('mobile full menu overflow',BROWSER)
         self.assertIn('overview-mobile-menu.png',BROWSER)
+
+    def test_command_center_is_navigation_only_and_keyboard_resilient(self):
+        for required in ('const navigate=(href:string)=>{setOpen(false);router.push(href);}',
+                         'if(!results.length)return;',
+                         'event.key==="ArrowDown"',
+                         'event.key==="ArrowUp"',
+                         'event.key==="Enter"&&results[selectedIndex]',
+                         'aria-modal="true"',
+                         'aria-expanded={open}'):
+            with self.subTest(required=required):
+                self.assertIn(required,COMMAND_CENTER)
+        self.assertIn('nenhum comando operacional é executado aqui',COMMAND_CENTER)
+
+    def test_primary_areas_have_specific_loading_states(self):
+        self.assertIn('kind==="loading"?"status":"alert"',STATE_SURFACE)
+        self.assertIn('aria-live={kind==="loading"?"polite":"assertive"}',STATE_SURFACE)
+        for route, title in (("projects","Carregando portfólio"),("queue","Carregando execução"),
+                             ("gates","Carregando decisões"),("configuration","Carregando administração")):
+            content=(APP/route/"loading.tsx").read_text(encoding="utf-8")
+            with self.subTest(route=route):
+                self.assertIn("ConsoleStateSurface",content)
+                self.assertIn(title,content)
+
+    def test_primary_areas_fail_closed_with_specific_unavailable_state(self):
+        route_error=(APP/"route-error.tsx").read_text(encoding="utf-8")
+        self.assertIn('console_route_render_failed',route_error)
+        self.assertNotIn('error.message',route_error)
+        for route, title in (("projects","O portfólio está indisponível"),("queue","A central de execução está indisponível"),
+                             ("gates","A central de decisões está indisponível"),("configuration","A administração está indisponível")):
+            content=(APP/route/"error.tsx").read_text(encoding="utf-8")
+            with self.subTest(route=route):
+                self.assertIn('RouteError',content)
+                self.assertIn(title,content)
 
 
 if __name__=="__main__":

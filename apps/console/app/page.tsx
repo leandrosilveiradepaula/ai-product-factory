@@ -3,6 +3,7 @@ import {portfolioProjectControlLabel,portfolioPendingReason} from "../lib/operat
 import {getCurrentFactoryCertificate} from "../lib/factory-certification";
 import {getAuditEvents,getDashboard,getHumanGates,getOperationsHealth,getPortfolioOverview,getRuns,getUsageOverview} from "../lib/control-plane";
 import {ActionLink,EmptyState,humanizeStatus,PageHeader,SectionHeader,StatusPill} from "./ui";
+import {portfolioSignal} from "./console-contract";
 
 export default async function Home(){
  const [d,health,usage,gates,runs,audit,factoryCert,portfolio]=await Promise.all([
@@ -51,13 +52,17 @@ export default async function Home(){
    {trackedProjects.length===0?
     <div className="homeEmptyProject"><EmptyState>Nenhum projeto em acompanhamento. Você pode consultar projetos parados abaixo ou cadastrar um novo.</EmptyState><ActionLink href="/projects/new" variant="primary">Novo projeto</ActionLink></div>
    :<div className="homeProjectGrid">
-     {trackedProjects.map(p=><Link prefetch={false} className="homeProjectCard" href={"/projects/"+p.key} key={p.key}>
+     {trackedProjects.map(p=>{
+      const signal=portfolioSignal({key:p.key,stage:p.stage,active:p.active,updatedAt:p.updatedAt,repository:p.repository,preview:p.preview});
+      return <Link prefetch={false} className="homeProjectCard" href={"/projects/"+p.key} key={p.key}>
       <div className="homeProjectHeading"><strong>{p.name}</strong><span className="homeControlLabel">{portfolioProjectControlLabel(p)}</span></div>
       <span className="homeProjectStage">{p.key==="ai-product-factory"&&factoryCert.state==="certified"?"Prontidão da Factory verificada.":<>Última etapa registrada: <b>{humanizeStatus(p.stage)}</b> · funcionamento do produto não comprovado nesta tela.</>}</span>
+      <div className="homeProductFacts" aria-label={"Sinais registrados de "+p.name}><span>{signal.lastActivity}</span><span>{signal.nextAction}</span><span>{signal.preview}</span></div>
       {p.pendingTasks.length>0?<span className="homeOperationalNote">{p.pendingTasks.length} {p.pendingTasks.length===1?"tarefa sem encerramento confirmado":"tarefas sem encerramento confirmado"}.</span>:null}
       {p.key==="ai-product-factory"?<span className={"homeFactoryProof"+(factoryCert.state==="certified"?"":" unverified")}>{factoryCert.state==="certified"?"Certificação da Factory: "+factoryCert.passed+"/"+factoryCert.total+" no commit atual":factoryCert.state==="not_certified"?"Certificação do commit atual pendente":"Certificação do commit atual não verificável"}</span>:null}
       <span className="homeProjectFooter">Atualizado em {new Date(p.updatedAt).toLocaleString("pt-BR")} <b>Ver projeto →</b></span>
-     </Link>)}
+     </Link>;
+     })}
     </div>}
    {stoppedProjects.length>0?<details className="technicalDetails homeStoppedProjects"><summary>Projetos parados ou inativos ({stoppedProjects.length})</summary><div className="homeStoppedList">{stoppedProjects.map(p=><Link prefetch={false} key={p.key} href={"/projects/"+p.key}><strong>{p.name}</strong><span>{portfolioProjectControlLabel(p)} · {p.pendingTasks.length} pendências registradas</span></Link>)}</div></details>:null}
   </section>
