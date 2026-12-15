@@ -286,6 +286,7 @@ Deno.serve(async(req:Request)=>{
         "leandrosilveiradepaula/ai-product-factory/.github/workflows/autonomous-runner.yml@refs/heads/main",
         "leandrosilveiradepaula/ai-product-factory/.github/workflows/crm-cross-repo-preflight.yml@refs/heads/main",
         "leandrosilveiradepaula/ai-product-factory/.github/workflows/cross-repo-preview-browser-evidence.yml@refs/heads/main",
+        "leandrosilveiradepaula/ai-product-factory/.github/workflows/resident-planner.yml@refs/heads/main",
       ]);
       if(!tokenWorkflows.has(workflowRef)) return json(403,{error:"github_app_token_workflow_not_allowed"});
       // A Console decision wakes the same trusted main runner via

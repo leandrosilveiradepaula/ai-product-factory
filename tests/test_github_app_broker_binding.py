@@ -37,6 +37,13 @@ class GitHubAppBrokerBindingTests(unittest.TestCase):
         self.assertIn('["schedule","workflow_dispatch","issue_comment","push"]', edge)
         self.assertIn(".github/workflows/crm-cross-repo-preflight.yml@refs/heads/main", edge)
 
+    def test_resident_planner_may_mint_app_token_but_not_use_generic_proxy(self):
+        edge = (ROOT / "supabase/functions/factory-runtime-control-plane/index.ts").read_text()
+        ref = ".github/workflows/resident-planner.yml@refs/heads/main"
+        self.assertIn(ref, edge)
+        generic_block = edge.split("const GENERIC_PROXY_WORKFLOW_REFS = new Set([",1)[1].split("]);",1)[0]
+        self.assertNotIn(ref, generic_block)
+
     def test_console_wake_mints_only_for_trusted_main_runner_and_bot(self):
         edge = (ROOT / "supabase/functions/factory-runtime-control-plane/index.ts").read_text()
         self.assertIn('const trustedConsoleWake=eventName==="repository_dispatch"', edge)
