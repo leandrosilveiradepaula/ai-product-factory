@@ -83,8 +83,16 @@ def _state_of(item: dict[str, Any], github: HandoffGitHub) -> dict[str, Any]:
             continue
         receipt = reconcile(env, github)
         return {"task_id": item["task_id"], "state": receipt.state, "issue_number": receipt.issue_number,
-                "pr_number": receipt.pr_number, "expires_at": env.expires_at}
+                "pr_number": receipt.pr_number, "expires_at": env.expires_at,
+                "created_at": issue.created_at}
     return {"task_id": item["task_id"], "state": "not_dispatched"}
+
+
+def _sent_at(state: dict[str, Any], window: timedelta) -> datetime:
+    """Dispatch time: the issue's real creation time, else expiry minus the configured window."""
+    if state.get("created_at"):
+        return datetime.strptime(state["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(state["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) - window
 
 
 def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[str],
@@ -101,16 +109,14 @@ def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[s
         window = timedelta(days=backlog["expiry_days"])
         stalled = []
         for s in in_flight:
-            sent = datetime.strptime(s["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) - window
-            if now - sent > timedelta(hours=backlog["stall_hours"]):
+            if now - _sent_at(s, window) > timedelta(hours=backlog["stall_hours"]):
                 stalled.append(s["task_id"])
         return {"status": "waiting", "reason": "task_in_flight", "stalled": stalled, **report}
     window = timedelta(days=backlog["expiry_days"])
     recent = 0
     for s in states:
         if s.get("expires_at"):
-            sent = datetime.strptime(s["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) - window
-            if now - sent < timedelta(hours=24):
+            if now - _sent_at(s, window) < timedelta(hours=24):
                 recent += 1
     if recent >= backlog["max_dispatch_per_day"]:
         return {"status": "waiting", "reason": "daily_dispatch_limit", **report}

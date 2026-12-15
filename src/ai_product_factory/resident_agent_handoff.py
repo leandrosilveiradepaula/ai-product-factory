@@ -259,6 +259,7 @@ class IssueRef:
     html_url: str
     state: str
     body: str
+    created_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -302,7 +303,8 @@ class RestHandoffGitHub:
         return [r for r in items if isinstance(r, dict) and text in (r.get("body") or "")]
 
     def issues_with_text(self, text: str) -> list[IssueRef]:
-        return [IssueRef(r["number"], r["html_url"], r.get("state", "open"), r.get("body") or "")
+        return [IssueRef(r["number"], r["html_url"], r.get("state", "open"), r.get("body") or "",
+                         r.get("created_at") or "")
                 for r in self._search("issue", text) if "pull_request" not in r]
 
     def pulls_with_text(self, text: str) -> list[PullRef]:

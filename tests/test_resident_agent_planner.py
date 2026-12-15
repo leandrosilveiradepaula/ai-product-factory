@@ -92,6 +92,19 @@ class Planner(unittest.TestCase):
         out = run(bl, gh, NOW + timedelta(hours=2))
         self.assertEqual(out["reason"], "daily_dispatch_limit")
 
+    def test_real_issue_creation_time_wins_over_inferred_time(self):
+        bl, gh = backlog(max_dispatch_per_day=1), FakeGitHub()
+        run(bl, gh)
+        old = gh.issues[0]
+        gh.issues[0] = h.IssueRef(old.number, old.html_url, old.state, old.body, "2026-12-15T10:00:00Z")
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, merged=True))
+        gh.runs[SHA_A] = GREEN
+        # created 8h before NOW+0: still inside the 24h window even if expiry_days changes
+        bl2 = backlog(max_dispatch_per_day=1, expiry_days=14)
+        out = run(bl2, gh, NOW)
+        self.assertEqual(out["reason"], "daily_dispatch_limit")
+
     def test_blocked_when_target_not_enabled(self):
         out = p.plan(backlog(), FakeGitHub(), targets=frozenset(), main_sha=lambda: SHA_A, now=NOW)
         self.assertEqual(out["reason"], "target_not_enabled")
