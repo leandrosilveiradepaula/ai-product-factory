@@ -68,3 +68,12 @@ Pendências de decisão e evidência: política de merge das PRs vindas da Facto
 - Leandro escolheu (18:12 UTC) a tarefa "Busca e filtro no histórico de consultas" para o Agente-Financeiro.
 - Envelope: `docs/option-c/envelope-fin-001.json` (base main 8f11053, validade 21/12, risco baixo, caminhos restritos a QueryHistoryPanel/lib/history e testes). Render validado: idempotency_key a64eba09…3c3c.
 - Despacho bloqueado até: (1) ajuste de intake no engine do Financeiro aplicado via PC do Leandro; (2) app da Factory com issues:write no Agente-Financeiro. Estado em 14/12 18:15 UTC: PC offline, #1731 aberta.
+
+## 15/12/2026 — D4 concluído (FIN-001 ida e volta real)
+
+- 13:32 UTC: ajuste de intake aplicado no engine do Financeiro (aceita issue de `factory_issue_author` com envelope). Backup/rollback em /root/infodive-product-objective-handoffs/fin-factory-intake-20261215T133135Z/.
+- Chave do GitHub App da Factory não existe na VPS (só nos secrets do Actions). Leandro decidiu (13:34) despachar a FIN-001 pela conta dele.
+- 13:35: `resident_agent_handoff --mode dispatch` criou a issue Agente-Financeiro #152 (idempotency a64eba09…).
+- 13:37: agente abriu a PR #153; CI exato verde; auto-merge 13:40 (merge 14ddfaa). Arquivos: QueryHistoryPanel.tsx, lib/history.ts, tests/history.test.ts, tests/query-history-panel.test.tsx — todos dentro de allowed_paths.
+- 14:06: reconcile = `integrated` com SHA do merge. Issue #152 segue aberta (o agente nunca fecha issues).
+- Pendências: despacho pelo app (workflow no Actions), ligar adapter ao runner/Supabase, PR #1731, D2, DEC-02, saldo do guard do Financeiro (~US$0,26 após esta execução, a confirmar).
