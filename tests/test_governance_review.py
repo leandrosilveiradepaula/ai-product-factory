@@ -128,6 +128,14 @@ class WorkflowSafety(unittest.TestCase):
         self.assertNotIn("id-token: write", text)
         self.assertIn("checks: write", text)
 
+    def test_reviewer_key_falls_back_to_repository_openai_key_only_in_that_step(self):
+        text = (Path(__file__).resolve().parents[1] / ".github/workflows/governance-review-shadow.yml").read_text()
+        self.assertIn("secrets.GOVERNANCE_REVIEW_API_KEY || secrets.OPENAI_API_KEY", text)
+        self.assertEqual(text.count("secrets."), 2)
+        self.assertEqual(text.count("OPENAI_API_KEY }}"), 1)
+        # the key is read only by the step that runs scripts/governance_review.py from the default branch
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)
+
 
 if __name__ == "__main__":
     unittest.main()
