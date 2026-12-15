@@ -181,3 +181,11 @@ class FinanceiroBacklogFileTest(unittest.TestCase):
         items = bl["items"] if isinstance(bl, dict) else bl.items
         ids = [i["task_id"] if isinstance(i, dict) else i.task_id for i in items]
         self.assertEqual(ids, [f"FIN-{n:03d}" for n in range(1, 11)])
+
+    def test_committed_backlog_has_no_tight_daily_cap(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "docs/option-c/backlog/agente-financeiro.json"
+        # Owner decision: no daily run limit; the real control is the agent's USD cost guard.
+        self.assertGreaterEqual(json.loads(path.read_text(encoding="utf-8"))["max_dispatch_per_day"], 10)
