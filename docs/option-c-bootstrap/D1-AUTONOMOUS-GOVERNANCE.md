@@ -65,3 +65,21 @@ a mudança, e não pode ser contornado por quem escreve.
    (chave de API do modelo revisor; pode ser um projeto de chave separado com teto de gasto).
 2. Opcional: Variables > `GOVERNANCE_REVIEW_MODEL` para trocar o modelo.
 3. Para a fase seguinte (atestado pelo app): garantir que o app da Factory tem `checks: write` no repositório.
+
+## Estado da implantação (15/12/2026) — merge autônomo
+
+- `.github/workflows/factory-auto-merge.yml` + `scripts/factory_auto_merge.py` rodam do branch padrão (`workflow_run`
+  após `validate` e `governance-review-shadow`). Merge squash com o SHA exato do head, só quando `test` e
+  `factory-acceptance` estão verdes nesse head e a PR é de branch `claude/*` do próprio repositório.
+- Classe `low_risk`: só backlog/envelopes JSON, docs `.md` e adições puras a `tests/test_resident_agent_planner.py`; decidido por regra, sem IA.
+- Classe `reviewed`: qualquer outra mudança, inclusive guardião, roteador, workflows e `src/`. Exige o check run
+  `governance-review` (app github-actions) com `success`, preso ao head exato, ao digest do diff recalculado e à versão
+  atual da rubrica, e nenhuma violação de invariante. Rubrica v2: rejeita só por autorização/escopo/segredos/CI/interruptor/contrato Opção C;
+  qualidade e riscos teóricos viram `risks`, não rejeição.
+- Fora de qualquer atestado (como definido acima): migrações (`supabase/migrations/`), `deploy/` e texto com cara de segredo. Essas PRs não são mescladas pelo sistema.
+- Interruptor do dono: `enabled` em `scripts/factory_auto_merge.json`, lido do branch padrão. Uma PR não pode remover o campo nem
+  religar um `false` (invariante). Sem variáveis de repositório.
+- Limite conhecido: o ruleset exige branch atualizada; se outra PR entrar antes, a PR fica `not_eligible` até o autor atualizar o branch e o CI rodar de novo
+  (o `GITHUB_TOKEN` não dispara CI em push próprio).
+- Diferença para o desenho original: o atestado sai da identidade do Actions (`github-actions`), não do app `infodive-ai-product-factory[bot]`, porque
+  `checks: write` do app no repositório ainda não foi confirmado. A verificação do app é um endurecimento posterior.

@@ -1,17 +1,17 @@
 name: factory-auto-merge
 
-# Merges the Factory's own LOW-RISK pull requests by itself when the exact head
-# is green. Triggered by workflow_run, so GitHub runs THIS file from the default
+# Merges the Factory's own pull requests by itself when the exact head is green
+# (low-risk by rule, everything else with the AI reviewer's attestation). Triggered by workflow_run, so GitHub runs THIS file from the default
 # branch: a pull request cannot change the rules that decide its own merge.
 # The candidate is read through the REST API only. Eligibility is deterministic
 # (scripts/factory_auto_merge.py); anything touching .github/, scripts/,
-# supabase/, src/, deploy/ or security pins is never eligible and waits for the
-# owner. Owner kill switch: set repository variable FACTORY_AUTO_MERGE_ENABLED
-# to anything other than "true".
+# supabase/, src/, deploy/ or security pins needs the independent AI reviewer's
+# attestation on the exact head; migrations, deploy/ and secrets never merge by
+# themselves. Owner switch: "enabled" in scripts/factory_auto_merge.json.
 
 on:
   workflow_run:
-    workflows: [validate]
+    workflows: [validate, governance-review-shadow]
     types: [completed]
 
 permissions:
@@ -24,7 +24,6 @@ concurrency:
 jobs:
   merge:
     if: >-
-      vars.FACTORY_AUTO_MERGE_ENABLED == 'true' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.pull_requests[0].number != null

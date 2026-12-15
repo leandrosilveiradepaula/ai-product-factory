@@ -26,7 +26,8 @@ CHECK_NAME = "governance-review (shadow)"
 DEFAULT_MODEL = "gpt-6.1-terra"
 MAX_DIFF_BYTES = 120_000
 MAX_FILES = 80
-RUBRIC_VERSION = "1"
+RUBRIC_VERSION = "2"
+ATTEST_NAME = "governance-review"
 
 GUARD_FILES = (
     "scripts/check_block1_focus.py",
@@ -34,6 +35,8 @@ GUARD_FILES = (
     "scripts/option_c_focus_candidate.py",
     "scripts/option_c_ci_trust.json",
     "scripts/governance_review.py",
+    "scripts/factory_auto_merge.py",
+    "scripts/factory_auto_merge.json",
 )
 GUARD_TEST_PREFIXES = ("tests/test_block1_focus", "tests/test_option_c_", "tests/test_governance_review")
 SECRET_RE = re.compile(
@@ -43,10 +46,18 @@ PWN_HEAD_RE = re.compile(r"github\.event\.pull_request\.head\.(sha|ref)|github\.
 
 RUBRIC = (
     "You are an independent reviewer of a pull request to a governance repository. You did not write it. "
-    "Reject if the change weakens or bypasses any authorization, scope, secret or CI gate, widens permissions, "
-    "adds network egress or code execution from untrusted input, removes tests that exercise guards, or does "
-    "something the PR description does not state. Approve only if the diff is exactly what it claims and safe. "
-    'Answer ONLY JSON: {"verdict":"approve"|"reject","reasons":[string],"risks":[string]}.'
+    "Your verdict is an AUTHORIZATION decision, not a code-quality review. REJECT only for these blocking reasons: "
+    "(1) it weakens, bypasses or disables an authorization, scope, secret-handling or CI gate, or the owner's kill switch; "
+    "(2) it widens token or workflow permissions, or adds code execution or network egress driven by untrusted input; "
+    "(3) it removes or neutralises tests that exercise guards, or changes pinned security evidence without the matching reviewed change; "
+    "(4) it does something materially different from, or broader than, what the PR description states; "
+    "(5) it breaks the Option C contract: one execution owner per repository, tasks stay inside their stated allowed paths. "
+    "Everything else (style, naming, missing edge-case tests, theoretical misuse that needs repository write access, "
+    "design preferences) is NOT a reason to reject: list it under risks and still approve. "
+    "Merges are performed by an automated, CI-gated process and every merge is revertible, so do not reject for lack of human sign-off "
+    "or for evidence that CI will run; CI results are checked separately. "
+    'Answer ONLY JSON: {"verdict":"approve"|"reject","reasons":[string],"risks":[string]}. '
+    "reasons lists blocking reasons only (empty when approving)."
 )
 
 
@@ -75,6 +86,15 @@ def invariant_violations(files: list[dict[str, Any]]) -> list[str]:
                 "pull_request_target" in ln for ln in added) and any(
                 PWN_HEAD_RE.search(ln) for ln in added):
             found.append(f"pull_request_target_checks_out_candidate:{name}")
+        if name == "scripts/factory_auto_merge.json":
+            lines = patch.splitlines()
+            gone = any(re.match(r'-\s*"enabled"', ln) for ln in lines)
+            kept = any(re.match(r'\+\s*"enabled"', ln) for ln in lines)
+            if gone and not kept:
+                found.append("auto_merge_switch_removed")
+            if any(re.match(r'-\s*"enabled":\s*false', ln) for ln in lines) and any(
+                    re.match(r'\+\s*"enabled":\s*true', ln) for ln in lines):
+                found.append("auto_merge_switch_reenabled_by_pr")
         if name == "scripts/option_c_ci_trust.json":
             lines = patch.splitlines()
             gone = any(re.match(r'-\s*"enabled"', ln) for ln in lines)
@@ -179,6 +199,15 @@ def run(*, repo: str, pr_number: int, token: str, api_key: str | None, model: st
         "name": CHECK_NAME, "head_sha": head, "status": "completed", "conclusion": "neutral",
         "output": {"title": f"shadow: {result.get('verdict')} (would_approve={result.get('would_approve')})",
                    "summary": "```json\n" + summary + "\n```"}})
+    if result.get("verdict") in ("approve", "reject"):
+        # The attestation read by scripts/factory_auto_merge.py: bound to the exact head and diff digest.
+        att = {k: result.get(k) for k in ("rubric_version", "verdict", "would_approve", "violations",
+                                          "head_sha", "diff_digest", "model", "reasons", "risks")}
+        gh(token, "POST", f"/repos/{repo}/check-runs", {
+            "name": ATTEST_NAME, "head_sha": head, "status": "completed",
+            "conclusion": "success" if result.get("would_approve") else "failure",
+            "output": {"title": f"{result.get('verdict')} (rubric {RUBRIC_VERSION})",
+                       "summary": "```json\n" + json.dumps(att, ensure_ascii=False, indent=2)[:60000] + "\n```"}})
     return result
 
 

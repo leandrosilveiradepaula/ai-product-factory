@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import factory_auto_merge as m  # noqa: E402
+import governance_review as gr  # noqa: E402
+import json  # noqa: E402
 
 SHA = "a" * 40
 PR = {"state": "open", "draft": False, "base": {"ref": "main", "repo": {"full_name": "o/r"}},
@@ -14,20 +16,65 @@ BACKLOG = {"filename": "docs/option-c/backlog/agente-financeiro.json", "status":
 
 class AutoMerge(unittest.TestCase):
     def ev(self, files, checks=GREEN, pr=PR):
-        return m.evaluate(pr, files, checks, SHA)
+        klass, why = m.evaluate(pr, files, checks, SHA)
+        return why if klass is None else []
 
-    def test_backlog_with_green_checks_is_eligible(self):
-        self.assertEqual(self.ev([BACKLOG]), [])
+    def klass(self, files, checks=GREEN):
+        return m.evaluate(PR, files, checks, SHA)[0]
 
-    def test_protected_paths_are_never_eligible(self):
+    def test_backlog_with_green_checks_is_low_risk(self):
+        self.assertEqual(self.klass([BACKLOG]), "low_risk")
+
+    def test_sensitive_paths_need_the_attestation(self):
         for n in (".github/workflows/x.yml", "scripts/check_block1_focus.py", "supabase/functions/a/index.ts",
-                  "src/ai_product_factory/x.py", "deploy/x", "apps/console/x.ts", "docs/../scripts/a.py"):
-            self.assertTrue(self.ev([{"filename": n, "status": "modified"}]), n)
+                  "src/ai_product_factory/x.py", "apps/console/x.ts", "docs/../scripts/a.py"):
+            self.assertTrue(self.ev([{"filename": n, "status": "modified", "patch": "+x"}]), n)
 
-    def test_unknown_and_removed_files_block(self):
-        self.assertTrue(self.ev([{"filename": "README.md", "status": "modified"}]))
-        self.assertTrue(self.ev([{**BACKLOG, "status": "removed"}]))
-        self.assertTrue(self.ev([{**BACKLOG, "status": "renamed", "previous_filename": "docs/a.md"}]))
+    def test_unknown_and_removed_files_need_the_attestation(self):
+        self.assertIn("attestation_missing", self.ev([{"filename": "README.md", "status": "modified", "patch": "+x"}]))
+        self.assertIn("attestation_missing", self.ev([{**BACKLOG, "status": "removed"}]))
+
+    def attested(self, files, **over):
+        body = {"head_sha": SHA, "diff_digest": gr.build_digest(SHA, files), "rubric_version": gr.RUBRIC_VERSION,
+                "verdict": "approve", "would_approve": True, "violations": []}
+        body.update(over)
+        return GREEN + [{"name": "governance-review", "conclusion": "success", "head_sha": SHA,
+                         "app": {"slug": "github-actions"}, "completed_at": "1",
+                         "output": {"summary": "```json\n" + json.dumps(body) + "\n```"}}]
+
+    def test_reviewed_class_merges_with_a_bound_attestation(self):
+        files = [{"filename": "src/ai_product_factory/x.py", "status": "modified", "patch": "+x"}]
+        self.assertEqual(self.klass(files, self.attested(files)), "reviewed")
+
+    def test_attestation_must_match_head_digest_rubric_and_app(self):
+        files = [{"filename": "src/ai_product_factory/x.py", "status": "modified", "patch": "+x"}]
+        other = [{**files[0], "patch": "+y"}]
+        self.assertIn("attestation_digest_mismatch", self.ev(files, self.attested(other)))
+        self.assertIn("attestation_rubric_outdated", self.ev(files, self.attested(files, rubric_version="0")))
+        self.assertIn("attestation_head_mismatch", self.ev(files, self.attested(files, head_sha="b" * 40)))
+        forged = self.attested(files)
+        forged[-1] = {**forged[-1], "app": {"slug": "some-other-app"}}
+        self.assertIn("attestation_missing", self.ev(files, forged))
+        rejected = self.attested(files)
+        rejected[-1] = {**rejected[-1], "conclusion": "failure"}
+        self.assertIn("attestation_not_approve", self.ev(files, rejected))
+
+    def test_migrations_deploy_and_invariants_are_never_attested(self):
+        for n in ("supabase/migrations/20261215_x.sql", "deploy/systemd/x.service"):
+            files = [{"filename": n, "status": "added", "patch": "+x"}]
+            self.assertTrue(any("outside_attestation" in w for w in self.ev(files, self.attested(files))), n)
+        gone = [{"filename": "scripts/check_block1_focus.py", "status": "removed", "patch": ""}]
+        self.assertTrue(any(w.startswith("invariant:") for w in self.ev(gone, self.attested(gone))))
+
+    def test_owner_switch_is_read_from_config(self):
+        import pathlib, tempfile
+        d = pathlib.Path(tempfile.mkdtemp())
+        (d / "on.json").write_text('{"enabled": true}')
+        (d / "off.json").write_text('{"enabled": false}')
+        self.assertTrue(m.enabled(d / "on.json"))
+        self.assertFalse(m.enabled(d / "off.json"))
+        self.assertFalse(m.enabled(d / "missing.json"))
+        self.assertTrue(m.enabled())  # shipped config
 
     def test_planner_test_must_be_additive(self):
         f = {"filename": "tests/test_resident_agent_planner.py", "status": "modified"}
@@ -37,7 +84,7 @@ class AutoMerge(unittest.TestCase):
     def test_checks_and_head_must_match(self):
         self.assertTrue(self.ev([BACKLOG], checks=GREEN[:1]))
         self.assertTrue(self.ev([BACKLOG], checks=GREEN + [{"name": "z", "conclusion": "failure"}]))
-        self.assertIn("head_sha_moved", m.evaluate(PR, [BACKLOG], GREEN, "b" * 40))
+        self.assertIn("head_sha_moved", m.evaluate(PR, [BACKLOG], GREEN, "b" * 40)[1])
 
     def test_branch_fork_and_draft_block(self):
         self.assertIn("branch_not_claude", self.ev([BACKLOG], pr={**PR, "head": {**PR["head"], "ref": "main"}}))
@@ -57,7 +104,7 @@ class AutoMerge(unittest.TestCase):
                 return PR
             return {}
         out = m.run(repo="o/r", pr_number=7, head_sha=SHA, token="t", gh=gh)
-        self.assertEqual(out["status"], "merged")
+        self.assertEqual((out["status"], out["class"]), ("merged", "low_risk"))
         self.assertEqual(calls[-1], ("PUT", "/repos/o/r/pulls/7/merge", {"sha": SHA, "merge_method": "squash"}))
 
 
