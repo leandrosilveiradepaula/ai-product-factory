@@ -36,7 +36,8 @@ jobs:
       - name: Review exact head through the API
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GOVERNANCE_REVIEW_API_KEY: ${{ secrets.GOVERNANCE_REVIEW_API_KEY }}
+          # Dedicated key wins; the repository OPENAI_API_KEY is the fallback.
+          GOVERNANCE_REVIEW_API_KEY: ${{ secrets.GOVERNANCE_REVIEW_API_KEY || secrets.OPENAI_API_KEY }}
           GOVERNANCE_REVIEW_MODEL: ${{ vars.GOVERNANCE_REVIEW_MODEL }}
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
