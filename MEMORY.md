@@ -51,3 +51,8 @@ Fonte viva em Supabase: `17/19` persistido no SHA Factory `fc24a8571af851a9326bc
 ## 16/11/2026 — B4, depois do merge da #1460
 
 Factory `main=37359950b64973a82bb2ce44a495c9556e42331b`, `validate` pós-CI verde; certificador encontrou 15/19 no novo SHA por dois pins antigos de runs schedule (recovery_alerting e documentation/operations), mas a escrita foi bloqueada pelo guard monotônico. Último certificado persistido 17/19 no SHA anterior. Nova branch B4 prepara seleção dinâmica de schedule com SHA/blobs e recuperação terminal do greenfield apenas após Playwright real cross-repo em snapshot SHA-exato; migration NÃO aplicada, nem permissões Vercel alteradas. Exigir autorização humana para migration e Trusted Sources, jamais auto-merge/produção, jamais inventar browser PASS.
+
+
+## 10/12/2026 — frente Opção C
+
+Decisões e histórico da integração Factory ↔ agentes residentes (Opção C) em [docs/option-c/MEMORY.md](docs/option-c/MEMORY.md) e [docs/option-c/INTEGRACAO_CONTINUIDADE.md](docs/option-c/INTEGRACAO_CONTINUIDADE.md). D1: #1723 integrada; autoridade assinada ativada pela #1731.

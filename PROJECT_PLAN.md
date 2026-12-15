@@ -554,3 +554,7 @@ A release antecipada do Service Desk permanece bloqueada, não é prova para pro
 4. [x] Preparar avaliacao Preview por politica e diff e historico de Change Sets bloqueados, sem release/replay.
 5. [x] Preparar owner-only trigger, artefato de evidencia e regressao offline; [ ] CI e merge humano, seguido de auditoria real do Service Desk #5 sem mudancas de banco.
 
+
+## Frente Opção C (10/12/2026)
+
+Plano D0–D6 da integração Factory ↔ agentes residentes: [docs/option-c/PROJECT_PLAN.md](docs/option-c/PROJECT_PLAN.md). Estado vivo: [docs/option-c/INTEGRACAO_CONTINUIDADE.md](docs/option-c/INTEGRACAO_CONTINUIDADE.md). Não substitui as seções históricas acima.
