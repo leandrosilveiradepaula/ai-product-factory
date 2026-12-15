@@ -77,3 +77,11 @@ Pendências de decisão e evidência: política de merge das PRs vindas da Facto
 - 13:37: agente abriu a PR #153; CI exato verde; auto-merge 13:40 (merge 14ddfaa). Arquivos: QueryHistoryPanel.tsx, lib/history.ts, tests/history.test.ts, tests/query-history-panel.test.tsx — todos dentro de allowed_paths.
 - 14:06: reconcile = `integrated` com SHA do merge. Issue #152 segue aberta (o agente nunca fecha issues).
 - Pendências: despacho pelo app (workflow no Actions), ligar adapter ao runner/Supabase, PR #1731, D2, DEC-02, saldo do guard do Financeiro (~US$0,26 após esta execução, a confirmar).
+
+## 15/12/2026 15:16 UTC — D1/D3 integrados na main
+
+- #1731 (ativação), #1749 (revisor independente em modo sombra) e #1750 (adaptador + pacote de documentação, caminho legado com human-review) integradas. main = 002de4a.
+- Leandro dispensou assinatura manual de grants: governança futura segue o revisor independente (docs/option-c-bootstrap/D1-AUTONOMOUS-GOVERNANCE.md).
+- Revisor em sombra já publicou `governance-review (shadow)` na #1750 (resultado `skipped`: falta o secret `GOVERNANCE_REVIEW_API_KEY`).
+- Teto do guard do Financeiro subiu para US$6,75 (15/12 14:09 UTC).
+- Pendências: secret do revisor (dono); PR do roteador aceitando o atestado do revisor; despacho pelo app da Factory (workflow Actions); adapter no runner/Supabase; D2 (instância dedicada, blockers mapeados); DEC-02; 2º objetivo de produto.
