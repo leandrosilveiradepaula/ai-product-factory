@@ -5,7 +5,7 @@
   "authorization_ref": "Autonomia da Factory: decisão do Leandro em 15/12/2026 (a Factory escolhe e despacha sem perguntar)",
   "requirements_ref": "README do Agente-Financeiro, Fluxo de Uso Homologado",
   "expiry_days": 7,
-  "max_dispatch_per_day": 5,
+  "max_dispatch_per_day": 20,
   "stall_hours": 24,
   "items": [
     {
