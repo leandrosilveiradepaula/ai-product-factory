@@ -97,7 +97,7 @@ class Run(unittest.TestCase):
             return {}
         out = gr.run(repo="o/r", pr_number=7, token="t", api_key=None, model="m", gh=gh)
         post = [c for c in calls if c[0] == "POST"]
-        self.assertEqual(len(post), 1)
+        self.assertEqual(len(post), 1)  # skipped (no credential): no attestation is issued
         self.assertEqual(post[0][2]["conclusion"], "neutral")
         self.assertEqual(post[0][2]["head_sha"], "a" * 40)
         self.assertEqual(out["verdict"], "skipped")
@@ -117,6 +117,38 @@ class Run(unittest.TestCase):
                      expected_head="b" * 40, gh=gh)
         self.assertEqual(out["reason"], "head_moved")
         self.assertEqual(calls, ["GET"])
+
+
+class Attestation(unittest.TestCase):
+    def _run(self, verdict):
+        calls = []
+
+        def gh(_t, method, path, payload=None):
+            calls.append((method, path, payload))
+            if path.endswith("/files?per_page=100"):
+                return [f("docs/a.md", patch="+x")]
+            if path.endswith("/pulls/7"):
+                return PR
+            return {}
+        post = lambda url, body, headers: {"output_text": json.dumps({"verdict": verdict, "reasons": [], "risks": []})}  # noqa: E731
+        gr.run(repo="o/r", pr_number=7, token="t", api_key="k", model="m", gh=gh, post=post)
+        return [c[2] for c in calls if c[0] == "POST"]
+
+    def test_approve_publishes_success_attestation_bound_to_head_and_digest(self):
+        shadow, att = self._run("approve")
+        self.assertEqual(att["name"], "governance-review")
+        self.assertEqual(att["conclusion"], "success")
+        self.assertEqual(att["head_sha"], "a" * 40)
+        self.assertIn("diff_digest", att["output"]["summary"])
+
+    def test_reject_publishes_failure_attestation(self):
+        self.assertEqual(self._run("reject")[1]["conclusion"], "failure")
+
+    def test_auto_merge_switch_cannot_be_removed_or_reenabled_by_a_pr(self):
+        rm = gr.invariant_violations([f("scripts/factory_auto_merge.json", patch='-  "enabled": true')])
+        re_on = gr.invariant_violations([f("scripts/factory_auto_merge.json", patch='-  "enabled": false\n+  "enabled": true')])
+        self.assertIn("auto_merge_switch_removed", rm)
+        self.assertIn("auto_merge_switch_reenabled_by_pr", re_on)
 
 
 class WorkflowSafety(unittest.TestCase):
