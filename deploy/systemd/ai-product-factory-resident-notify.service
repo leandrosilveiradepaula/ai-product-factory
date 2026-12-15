@@ -1,0 +1,32 @@
+# Reads the agent ledger (root-only) and the existing dispatch-only token; writes
+# only its own seen-file. No model call, no claim, no GitHub write beyond the
+# workflow dispatch of resident-planner.yml on main.
+[Unit]
+Description=Notify the Factory planner that a resident agent finished a task
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/ai-product-factory/worker
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/ai-product-factory/vps-wake.env
+ExecStart=/usr/bin/python3 /opt/ai-product-factory/worker/scripts/notify_resident_planner.py
+StateDirectory=ai-product-factory/resident-notifier
+TimeoutStartSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ai-product-factory/resident-notifier
+ReadOnlyPaths=/var/lib/infodive-agents/agente-financeiro/control
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+StandardOutput=journal
+StandardError=journal

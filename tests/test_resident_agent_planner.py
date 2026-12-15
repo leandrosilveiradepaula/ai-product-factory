@@ -83,6 +83,45 @@ class Planner(unittest.TestCase):
         out = run(bl, gh, NOW + timedelta(hours=1))
         self.assertEqual(out["reason"], "task_in_flight")
 
+    def test_no_change_satisfies_dependents_only_when_the_backlog_allows_it(self):
+        bl = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]), no_change_ok=["FIN-010"])
+        by_id = {"FIN-010": {"state": "closed_without_candidate"}}
+        self.assertTrue(p._dependency_met("FIN-010", by_id, bl))
+        strict = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]))
+        self.assertFalse(p._dependency_met("FIN-010", by_id, strict))
+        by_id["FIN-010"]["state"] = "candidate_closed"
+        self.assertFalse(p._dependency_met("FIN-010", by_id, bl))
+
+    def test_no_change_ok_must_name_known_tasks(self):
+        with self.assertRaises(h.HandoffRejected):
+            backlog(item("FIN-010"), no_change_ok=["FIN-999"])
+
+    def test_close_no_change_closes_only_eligible_factory_issues(self):
+        bl, gh = backlog(), FakeGitHub()
+        run(bl, gh)
+        number = gh.issues[0].number
+        calls = []
+
+        class Rest:
+            def _call(self, method, path, **kw):
+                calls.append((method, path, kw.get("payload")))
+                if method == "GET":
+                    n = int(path.rsplit("/", 1)[1])
+                    if n == number:
+                        return {"state": "open", "body": gh.issues[0].body}
+                    return {"state": "open", "body": "sem envelope"}
+                return {}
+
+        class Github:
+            repository = REPO
+            _rest = Rest()
+
+        out = p.close_no_change(bl, Github(), [number, 999])
+        self.assertEqual([r["closed"] for r in out], [True, False])
+        patches = [c for c in calls if c[0] == "PATCH"]
+        self.assertEqual(len(patches), 1)
+        self.assertEqual(patches[0][2], {"state": "closed", "state_reason": "not_planned"})
+
     def test_daily_limit(self):
         bl, gh = backlog(max_dispatch_per_day=1), FakeGitHub()
         run(bl, gh)

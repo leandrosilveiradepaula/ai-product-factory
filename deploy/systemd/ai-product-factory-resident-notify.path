@@ -1,0 +1,11 @@
+# Wakes the Factory planner when the Financeiro agent ledger changes.
+# Install only after review; the oneshot service decides whether anything is new.
+[Unit]
+Description=Watch the resident agent ledger for finished Factory tasks
+
+[Path]
+PathChanged=/var/lib/infodive-agents/agente-financeiro/control/state.json
+Unit=ai-product-factory-resident-notify.service
+
+[Install]
+WantedBy=multi-user.target
