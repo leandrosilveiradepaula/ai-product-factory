@@ -24,20 +24,23 @@ REPOSITORY = "leandrosilveiradepaula/ai-product-factory"
 WORKFLOW = "resident-planner.yml"
 URL = f"https://api.github.com/repos/{REPOSITORY}/actions/workflows/{WORKFLOW}/dispatches"
 TERMINAL = frozenset({"MERGED", "NO_CHANGE", "BLOCKED"})
-_KEY = re.compile(r"^issue-(\d{1,9})$")
+_KEY = re.compile(r"^issue-\d{1,9}(?:-[0-9a-f]{4,64})?$")
 DEFAULT_STATE = "/var/lib/infodive-agents/agente-financeiro/control/state.json"
 DEFAULT_SEEN = "/var/lib/ai-product-factory/resident-notifier/seen.json"
 
 
-def finished(state: object) -> dict[str, str]:
+def finished(state: object) -> dict[str, tuple[str, int]]:
+    """Factory task issues (ledger keys ``issue-<n>[-<hash>]``) that reached a terminal status."""
     tasks = state.get("tasks") if isinstance(state, dict) else None
     if not isinstance(tasks, dict):
         return {}
-    out: dict[str, str] = {}
+    out: dict[str, tuple[str, int]] = {}
     for key, task in tasks.items():
-        status = task.get("status") if isinstance(task, dict) else None
-        if isinstance(key, str) and _KEY.fullmatch(key) and status in TERMINAL:
-            out[key] = status
+        if not isinstance(key, str) or not _KEY.fullmatch(key) or not isinstance(task, dict):
+            continue
+        status, number = task.get("status"), task.get("issue")
+        if status in TERMINAL and type(number) is int and 0 < number < 10**9:
+            out[key] = (status, number)
     return out
 
 
@@ -61,14 +64,15 @@ def dispatch(token: str, closed_issues: list[int], opener: Callable = urllib.req
 
 def run(state_path: Path, seen_path: Path, token: str, opener: Callable = urllib.request.urlopen) -> dict:
     current = finished(json.loads(state_path.read_text(encoding="utf-8")))
+    statuses = {k: v[0] for k, v in current.items()}
     if not seen_path.exists():
-        _write(seen_path, current)  # first run: baseline history, never replay it
+        _write(seen_path, statuses)  # first run: baseline history, never replay it
         return {"status": "baselined", "tasks": len(current)}
     seen = json.loads(seen_path.read_text(encoding="utf-8"))
-    new = {k: v for k, v in current.items() if seen.get(k) != v}
+    new = {k: v for k, v in statuses.items() if seen.get(k) != v}
     if not new:
         return {"status": "no_change"}
-    closed = sorted(int(_KEY.fullmatch(k).group(1)) for k, v in new.items() if v == "NO_CHANGE")
+    closed = sorted(current[k][1] for k, v in new.items() if v == "NO_CHANGE")
     result = dispatch(token, closed, opener)
     if result == "accepted":
         _write(seen_path, {**seen, **new})

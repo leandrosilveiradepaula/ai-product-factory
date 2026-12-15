@@ -28,7 +28,15 @@ class Opener:
 
 
 def write_state(path, tasks):
-    path.write_text(json.dumps({"tasks": {k: {"status": v} for k, v in tasks.items()}}))
+    """Real ledger keys carry a hash suffix and an int ``issue`` field."""
+    out = {}
+    for k, v in tasks.items():
+        entry = {"status": v}
+        if k.startswith("issue-"):
+            entry["issue"] = int(k.split("-")[1])
+            k = k + "-cc7d67765ac689b1"
+        out[k] = entry
+    path.write_text(json.dumps({"tasks": out}))
 
 
 class Notifier(unittest.TestCase):
@@ -62,7 +70,13 @@ class Notifier(unittest.TestCase):
         self.assertEqual(N.run(self.state, self.seen, "tok", Opener(500))["status"], "http_500")
         retry = N.run(self.state, self.seen, "tok", Opener(204))
         self.assertEqual(retry["status"], "accepted")
-        self.assertEqual(retry["new"], ["issue-180"])
+        self.assertEqual(retry["new"], ["issue-180-cc7d67765ac689b1"])
+
+    def test_real_ledger_shape_is_recognised_and_audit_tasks_are_ignored(self):
+        write_state(self.state, {"audit": "MERGED", "issue-160": "MERGED", "issue-164": "NO_CHANGE"})
+        found = N.finished(json.loads(self.state.read_text()))
+        self.assertEqual(sorted(v[1] for v in found.values()), [160, 164])
+        self.assertEqual(N.run(self.state, self.seen, "tok", Opener())["tasks"], 2)
 
     def test_missing_token_never_marks_seen(self):
         write_state(self.state, {})
