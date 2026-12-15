@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "task_id": "FIN-002",
+  "project_key": "agente-financeiro",
+  "repository": "leandrosilveiradepaula/Agente-Financeiro",
+  "title": "Copiar a SQL direto do histórico de consultas",
+  "objective": "No painel de histórico (components/QueryHistoryPanel.tsx), permitir copiar a SQL de uma consulta anterior com um clique, apoiando o fluxo homologado de executar a SQL manualmente no Watson (passo 5 do README), sem alterar o formato salvo em localStorage.",
+  "acceptance_criteria": [
+    "Cada item do histórico que tem SQL mostra o botão Copiar SQL; itens sem SQL não mostram o botão.",
+    "Ao clicar, a SQL do item é copiada para a área de transferência e aparece a confirmação SQL copiada por alguns segundos.",
+    "Se a cópia falhar, aparece mensagem de erro clara e o histórico continua intacto.",
+    "O botão não dispara a seleção do item nem remove nada.",
+    "Testes cobrindo botão, confirmação, falha e item sem SQL; npm run lint, test e build passam no CI."
+  ],
+  "priority": "p2",
+  "risk_class": "low",
+  "requirements_ref": "README do Agente-Financeiro, Fluxo de Uso Homologado, passo 5",
+  "authorization_ref": "Autonomia da Factory: decisão do Leandro em 15/12/2026 (Factory escolhe e despacha tarefas sem perguntar)",
+  "expires_at": "2026-12-22T23:59:59Z",
+  "target_branch": "main",
+  "base_sha": "14ddfaa13b0ad661fe70b1274bda16e71c9b0263",
+  "allowed_paths": [
+    "components/QueryHistoryPanel.tsx",
+    "lib/history.ts",
+    "tests/query-history-panel.test.tsx",
+    "tests/history.test.ts"
+  ],
+  "protected_paths": [
+    ".github/",
+    "scripts/",
+    "migrations/",
+    "workflows/",
+    ".env.example",
+    "package.json",
+    "package-lock.json"
+  ],
+  "out_of_scope": [
+    "Integração Watson/n8n",
+    "Persistência no servidor",
+    "Mudança de identidade ou tenant"
+  ],
+  "dependencies": [],
+  "merge_policy": "agent_auto_merge_exact_ci"
+}
