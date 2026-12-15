@@ -42,7 +42,7 @@ def load_backlog(data: object) -> dict[str, Any]:
     if (not isinstance(data, dict) or not _TOP <= set(data) <= _TOP | _OPTIONAL_TOP
             or data["schema"] != 1):
         raise HandoffRejected("backlog_shape_invalid")
-    for key, lo, hi in (("expiry_days", 1, 14), ("max_dispatch_per_day", 1, 5), ("stall_hours", 1, 240)):
+    for key, lo, hi in (("expiry_days", 1, 14), ("max_dispatch_per_day", 1, 50), ("stall_hours", 1, 240)):
         if type(data[key]) is not int or not lo <= data[key] <= hi:
             raise HandoffRejected(f"backlog_{key}_invalid")
     items = data["items"]
