@@ -1,0 +1,43 @@
+name: resident-planner
+
+# The Factory chooses and dispatches the next product task for a resident agent
+# without asking a person. Reads the Factory-owned backlog from the default
+# branch, keeps at most one task in flight, and opens the next ready task through
+# the handoff adapter. Disabled unless the repository variable
+# FACTORY_RESIDENT_PLANNER_ENABLED is "true" (and the handoff variables are set).
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resident-planner
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: vars.FACTORY_RESIDENT_PLANNER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - name: Plan and dispatch the next task
+        env:
+          FACTORY_RESIDENT_HANDOFF_ENABLED: ${{ vars.FACTORY_RESIDENT_HANDOFF_ENABLED }}
+          FACTORY_RESIDENT_HANDOFF_TARGETS: ${{ vars.FACTORY_RESIDENT_HANDOFF_TARGETS }}
+          FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=src python -m ai_product_factory.resident_agent_planner \
+            --backlog docs/option-c/backlog/agente-financeiro.json | tee "$RUNNER_TEMP/plan.json"
+          { echo '### resident-planner'; echo '```json'; cat "$RUNNER_TEMP/plan.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
