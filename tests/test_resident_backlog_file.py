@@ -24,7 +24,8 @@ class CommittedBacklog(unittest.TestCase):
             self.assertTrue(item["acceptance_criteria"])
 
     def test_cost_is_bounded_by_one_slot_and_a_daily_limit(self):
-        self.assertLessEqual(self.backlog["max_dispatch_per_day"], 5)
+        # Owner decision 15/12: no daily limit; the bound is one task in flight plus the agent USD guard.
+        self.assertNotIn("max_dispatch_per_day", self.backlog)
         self.assertLessEqual(self.backlog["expiry_days"], 14)
 
 

@@ -131,6 +131,17 @@ class Planner(unittest.TestCase):
         out = run(bl, gh, NOW + timedelta(hours=2))
         self.assertEqual(out["reason"], "daily_dispatch_limit")
 
+    def test_without_the_key_there_is_no_daily_limit(self):
+        bl, gh = backlog(), FakeGitHub()
+        bl.pop("max_dispatch_per_day")
+        run(bl, gh)
+        env = env_for(bl, "FIN-010")
+        gh.pulls.append(pr(env, 7, merged=True))
+        gh.runs[SHA_A] = GREEN
+        out = run(bl, gh, NOW + timedelta(hours=2))
+        self.assertNotEqual(out.get("reason"), "daily_dispatch_limit")
+        self.assertEqual(out["status"], "dispatched")
+
     def test_real_issue_creation_time_wins_over_inferred_time(self):
         bl, gh = backlog(max_dispatch_per_day=1), FakeGitHub()
         run(bl, gh)
@@ -181,3 +192,10 @@ class FinanceiroBacklogFileTest(unittest.TestCase):
         items = bl["items"] if isinstance(bl, dict) else bl.items
         ids = [i["task_id"] if isinstance(i, dict) else i.task_id for i in items]
         self.assertEqual(ids, [f"FIN-{n:03d}" for n in range(1, 11)])
+
+    def test_committed_backlog_has_no_daily_limit(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "docs/option-c/backlog/agente-financeiro.json"
+        self.assertNotIn("max_dispatch_per_day", json.loads(path.read_text(encoding="utf-8")))

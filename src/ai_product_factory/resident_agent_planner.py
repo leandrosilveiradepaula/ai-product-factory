@@ -28,8 +28,9 @@ from .resident_agent_handoff import (
 IN_FLIGHT = frozenset({"queued", "validating", "repairing", "awaiting_merge", "uncertain"})
 FAILED = frozenset({"candidate_closed", "closed_without_candidate"})
 _TOP = {"schema", "project_key", "repository", "authorization_ref", "requirements_ref",
-        "expiry_days", "max_dispatch_per_day", "stall_hours", "items"}
-_OPTIONAL_TOP = {"no_change_ok"}
+        "expiry_days", "stall_hours", "items"}
+# max_dispatch_per_day is optional; absent means NO daily limit (owner decision 15/12).
+_OPTIONAL_TOP = {"no_change_ok", "max_dispatch_per_day"}
 _ITEM = {"task_id", "title", "objective", "acceptance_criteria", "priority", "risk_class",
          "allowed_paths", "protected_paths", "out_of_scope", "dependencies"}
 
@@ -42,9 +43,12 @@ def load_backlog(data: object) -> dict[str, Any]:
     if (not isinstance(data, dict) or not _TOP <= set(data) <= _TOP | _OPTIONAL_TOP
             or data["schema"] != 1):
         raise HandoffRejected("backlog_shape_invalid")
-    for key, lo, hi in (("expiry_days", 1, 14), ("max_dispatch_per_day", 1, 5), ("stall_hours", 1, 240)):
+    for key, lo, hi in (("expiry_days", 1, 14), ("stall_hours", 1, 240)):
         if type(data[key]) is not int or not lo <= data[key] <= hi:
             raise HandoffRejected(f"backlog_{key}_invalid")
+    if "max_dispatch_per_day" in data and (type(data["max_dispatch_per_day"]) is not int
+                                           or not 1 <= data["max_dispatch_per_day"] <= 1000):
+        raise HandoffRejected("backlog_max_dispatch_per_day_invalid")
     items = data["items"]
     if not isinstance(items, list) or not 1 <= len(items) <= 50:
         raise HandoffRejected("backlog_items_invalid")
@@ -156,7 +160,7 @@ def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[s
         if s.get("expires_at"):
             if now - _sent_at(s, window) < timedelta(hours=24):
                 recent += 1
-    if recent >= backlog["max_dispatch_per_day"]:
+    if "max_dispatch_per_day" in backlog and recent >= backlog["max_dispatch_per_day"]:
         return {"status": "waiting", "reason": "daily_dispatch_limit", **report}
     for item in backlog["items"]:
         if by_id[item["task_id"]]["state"] != "not_dispatched":
