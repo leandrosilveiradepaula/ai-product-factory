@@ -31,6 +31,7 @@ _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 API = "https://api.github.com"
 REQUIRED_CHECKS = ("test", "factory-acceptance")
+REQUIRED_APP_ID = 15368  # the integration the repository ruleset requires for these checks (GitHub Actions)
 MAX_FILES = 20
 LOW_RISK_EXACT_ADDITIVE = ("tests/test_resident_agent_planner.py",)
 LOW_RISK_PREFIXES = ("docs/option-c/backlog/", "docs/option-c/envelopes/")
@@ -64,21 +65,24 @@ def file_problem(f: dict[str, Any]) -> str | None:
     return f"{name}: not_in_low_risk_set"
 
 
-def latest_per_name(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Only the newest run of each check counts: a run superseded by a newer one on the same head
-    (concurrency cancel, re-run) must not block, and must not hide a newer failure either."""
-    newest: dict[str, dict[str, Any]] = {}
+def latest_per_name(checks: list[dict[str, Any]], head_sha: str | None = None) -> list[dict[str, Any]]:
+    """Only the newest run of each (check name, producing app) on the exact head counts: a run superseded by a
+    newer one of the same check (concurrency cancel, re-run) must not block, and must not hide a newer failure.
+    A same-named check from another app is a different key, so it can never mask a failure."""
+    newest: dict[tuple[str, str], dict[str, Any]] = {}
     for c in checks:
-        name = str(c.get("name"))
-        if name not in newest or int(c.get("id") or 0) >= int(newest[name].get("id") or 0):
-            newest[name] = c
+        if head_sha is not None and c.get("head_sha", head_sha) != head_sha:
+            continue
+        key = (str(c.get("name")), str((c.get("app") or {}).get("id") or (c.get("app") or {}).get("slug") or ""))
+        if key not in newest or int(c.get("id") or 0) >= int(newest[key].get("id") or 0):
+            newest[key] = c
     return list(newest.values())
 
 
 def common_problems(pr: dict[str, Any], files: list[dict[str, Any]], checks: list[dict[str, Any]],
                     head_sha: str) -> list[str]:
     why: list[str] = []
-    checks = latest_per_name(checks)
+    checks = latest_per_name(checks, head_sha)
     if pr.get("state") != "open" or pr.get("draft"):
         why.append("not_open_or_draft")
     if (pr.get("base") or {}).get("ref") != "main":
@@ -92,7 +96,7 @@ def common_problems(pr: dict[str, Any], files: list[dict[str, Any]], checks: lis
         why.append("branch_not_claude")
     if not files or len(files) > MAX_FILES:
         why.append("file_count")
-    by_name = {c.get("name"): c for c in checks if c.get("head_sha", head_sha) == head_sha}
+    by_name = {c.get("name"): c for c in checks if (c.get("app") or {}).get("id") == REQUIRED_APP_ID}
     for name in REQUIRED_CHECKS:
         if (by_name.get(name) or {}).get("conclusion") != "success":
             why.append(f"check_not_green:{name}")
