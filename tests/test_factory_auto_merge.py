@@ -10,7 +10,7 @@ import json  # noqa: E402
 SHA = "a" * 40
 PR = {"state": "open", "draft": False, "base": {"ref": "main", "repo": {"full_name": "o/r"}},
       "head": {"sha": SHA, "ref": "claude/x", "repo": {"full_name": "o/r"}}}
-GREEN = [{"name": n, "conclusion": "success", "head_sha": SHA} for n in m.REQUIRED_CHECKS]
+GREEN = [{"name": n, "conclusion": "success", "head_sha": SHA, "app": {"id": 15368}} for n in m.REQUIRED_CHECKS]
 BACKLOG = {"filename": "docs/option-c/backlog/agente-financeiro.json", "status": "modified"}
 
 
@@ -85,6 +85,30 @@ class AutoMerge(unittest.TestCase):
         self.assertTrue(self.ev([BACKLOG], checks=GREEN[:1]))
         self.assertTrue(self.ev([BACKLOG], checks=GREEN + [{"name": "z", "conclusion": "failure"}]))
         self.assertIn("head_sha_moved", m.evaluate(PR, [BACKLOG], GREEN, "b" * 40)[1])
+
+    def test_a_superseded_cancelled_run_does_not_block_but_a_newer_failure_does(self):
+        old = [{"name": n, "conclusion": "cancelled", "head_sha": SHA, "id": 1, "app": {"id": 15368}} for n in m.REQUIRED_CHECKS]
+        new = [{"name": n, "conclusion": "success", "head_sha": SHA, "id": 2, "app": {"id": 15368}} for n in m.REQUIRED_CHECKS]
+        self.assertEqual(self.klass([BACKLOG], old + new), "low_risk")
+        self.assertEqual(self.klass([BACKLOG], new + old), "low_risk")
+        bad = [{**c, "conclusion": "failure", "id": 3} for c in new]
+        self.assertIsNone(self.klass([BACKLOG], old + new + bad))
+
+    def test_a_same_named_check_from_another_app_cannot_mask_a_failure(self):
+        ci = [{**c, "app": {"id": 15368}, "id": 5} for c in GREEN]
+        fake = [{"name": "test", "conclusion": "failure", "head_sha": SHA, "app": {"id": 99}, "id": 1}]
+        self.assertIsNone(self.klass([BACKLOG], ci + fake))
+        success_elsewhere = [{"name": "test", "conclusion": "success", "head_sha": SHA, "app": {"id": 99}, "id": 9}]
+        failing = [{**c, "conclusion": "failure", "app": {"id": 15368}, "id": 5} for c in GREEN]
+        self.assertIsNone(self.klass([BACKLOG], failing + success_elsewhere))
+
+    def test_required_checks_must_come_from_the_ruleset_app(self):
+        spoof = [{"name": n, "conclusion": "success", "head_sha": SHA, "app": {"id": 99}} for n in m.REQUIRED_CHECKS]
+        self.assertIsNone(self.klass([BACKLOG], spoof))
+
+    def test_runs_of_another_head_are_ignored(self):
+        other = [{"name": "test", "conclusion": "failure", "head_sha": "b" * 40, "id": 50}]
+        self.assertEqual(self.klass([BACKLOG], GREEN + other), "low_risk")
 
     def test_branch_fork_and_draft_block(self):
         self.assertIn("branch_not_claude", self.ev([BACKLOG], pr={**PR, "head": {**PR["head"], "ref": "main"}}))
