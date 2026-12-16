@@ -6,7 +6,7 @@ agent ledger, finds Factory task issues (key ``issue-<n>``) that newly reached a
 terminal status (MERGED, NO_CHANGE, BLOCKED) and dispatches the Factory
 ``resident-planner`` workflow once. The planner decides what happens next (one task
 in flight, dependencies, daily limit); this script claims no task, calls no model
-and writes nothing but its own seen-file. NO_CHANGE issue numbers are passed so the
+and writes nothing but its own seen-file. NO_CHANGE and BLOCKED issue numbers are passed so the
 planner can close those issues, which the agent itself never closes.
 """
 from __future__ import annotations
@@ -72,7 +72,7 @@ def run(state_path: Path, seen_path: Path, token: str, opener: Callable = urllib
     new = {k: v for k, v in statuses.items() if seen.get(k) != v}
     if not new:
         return {"status": "no_change"}
-    closed = sorted(current[k][1] for k, v in new.items() if v == "NO_CHANGE")
+    closed = sorted(current[k][1] for k, v in new.items() if v in ("NO_CHANGE", "BLOCKED"))
     result = dispatch(token, closed, opener)
     if result == "accepted":
         _write(seen_path, {**seen, **new})
