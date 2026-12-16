@@ -28,9 +28,9 @@ def validate(items, existing=None, files=FILES, so_far=0):
 class Validation(unittest.TestCase):
     def test_authority_fields_are_stamped_by_code_and_chain_continues(self):
         out = validate([good(), good(title="Exportar o resultado filtrado em CSV com cabeçalho", allowed_paths=["lib/history.ts"])])
-        self.assertEqual([i["task_id"] for i in out], ["FIN-011", "FIN-012"])
-        self.assertEqual(out[0]["dependencies"], ["FIN-010"])
-        self.assertEqual(out[1]["dependencies"], ["FIN-011"])
+        self.assertEqual([i["task_id"] for i in out], ["FIN-012", "FIN-013"])
+        self.assertEqual(out[0]["dependencies"], ["FIN-011"])
+        self.assertEqual(out[1]["dependencies"], ["FIN-012"])
         self.assertEqual((out[0]["priority"], out[0]["risk_class"]), ("p2", "low"))
         self.assertEqual(out[0]["protected_paths"], g.PROTECTED)
         self.assertIn("tests/", out[1]["allowed_paths"])
@@ -122,7 +122,7 @@ class Run(unittest.TestCase):
     def test_finished_backlog_gets_validated_proposals(self):
         post = lambda url, body, headers: {"output_text": json.dumps({"items": [good()]})}  # noqa: E731
         out = self._run("integrated", post)
-        self.assertEqual((out["status"], out["new_ids"]), ("proposed", ["FIN-011"]))
+        self.assertEqual((out["status"], out["new_ids"]), ("proposed", ["FIN-012"]))
         self.assertEqual(len(out["generated"]["items"]), 1)
 
     def test_an_invalid_proposal_is_rejected_not_written(self):

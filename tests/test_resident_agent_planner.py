@@ -191,7 +191,7 @@ class FinanceiroBacklogFileTest(unittest.TestCase):
         bl = p.load_backlog(json.loads(path.read_text(encoding="utf-8")))
         items = bl["items"] if isinstance(bl, dict) else bl.items
         ids = [i["task_id"] if isinstance(i, dict) else i.task_id for i in items]
-        self.assertEqual(ids, [f"FIN-{n:03d}" for n in range(1, 11)])
+        self.assertEqual(ids, [f"FIN-{n:03d}" for n in range(1, 12)])
 
     def test_committed_backlog_has_no_daily_limit(self):
         import json
@@ -199,3 +199,16 @@ class FinanceiroBacklogFileTest(unittest.TestCase):
 
         path = Path(__file__).resolve().parents[1] / "docs/option-c/backlog/agente-financeiro.json"
         self.assertNotIn("max_dispatch_per_day", json.loads(path.read_text(encoding="utf-8")))
+
+
+class FinanceiroScopeRegression(unittest.TestCase):
+    def test_fin_008_was_blocked_by_scope_and_is_replaced_by_fin_011_with_the_missing_file(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "docs/option-c/backlog/agente-financeiro.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        by_id = {i["task_id"]: i for i in data["items"]}
+        self.assertNotIn("app/page.tsx", by_id["FIN-008"]["allowed_paths"])
+        self.assertIn("app/page.tsx", by_id["FIN-011"]["allowed_paths"])
+        self.assertIn("FIN-008", data["no_change_ok"])

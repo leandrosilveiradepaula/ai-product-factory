@@ -344,9 +344,46 @@
       "dependencies": [
         "FIN-009"
       ]
+    },
+    {
+      "task_id": "FIN-011",
+      "title": "Confirmar antes de limpar o histórico de consultas (escopo corrigido)",
+      "objective": "Pedir confirmação inline (sem janela do navegador) antes de apagar todo o histórico.",
+      "acceptance_criteria": [
+        "Confirmar e Cancelar visíveis",
+        "Cancelar mantém o histórico",
+        "Confirmar limpa",
+        "Testes cobrindo os dois caminhos"
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/QueryHistoryPanel.tsx",
+        "lib/history.ts",
+        "tests/",
+        "app/page.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-010"
+      ]
     }
   ],
   "no_change_ok": [
-    "FIN-004"
+    "FIN-004",
+    "FIN-008"
   ]
 }
