@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -177,12 +178,21 @@ def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[s
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--backlog", required=True)
+    parser.add_argument("--generated", default="",
+                        help="optional JSON with Factory-generated items appended after the base backlog")
     parser.add_argument("--closed-issues", default="",
                         help="comma-separated issue numbers the agent ended with NO_CHANGE")
     args = parser.parse_args(argv)
     try:
         with open(args.backlog, encoding="utf-8") as fh:
-            backlog = load_backlog(json.load(fh))
+            raw_backlog = json.load(fh)
+        if args.generated and os.path.exists(args.generated):
+            with open(args.generated, encoding="utf-8") as gh_:
+                extra = json.load(gh_)
+            if not isinstance(extra, dict) or extra.get("schema") != 1 or not isinstance(extra.get("items"), list):
+                raise HandoffRejected("generated_backlog_invalid")
+            raw_backlog = {**raw_backlog, "items": list(raw_backlog["items"]) + list(extra["items"])}
+        backlog = load_backlog(raw_backlog)
         targets = enabled_targets()
         if not targets:
             print(json.dumps({"status": "blocked", "reason": "resident_handoff_disabled"}))

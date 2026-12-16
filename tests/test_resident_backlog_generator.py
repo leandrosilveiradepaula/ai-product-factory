@@ -1,0 +1,173 @@
+import base64
+import json
+import unittest
+from pathlib import Path
+
+from ai_product_factory import resident_backlog_generator as g
+from ai_product_factory import resident_agent_planner as p
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = json.loads((ROOT / g.BASE_BACKLOG).read_text(encoding="utf-8"))
+FILES = {"components/QuestionInput.tsx", "components/ResultTable.tsx", "lib/history.ts", "package.json",
+         ".github/workflows/x.yml", "README.md"}
+
+
+def good(**over):
+    item = {"title": "Ordenar colunas da tabela de resultados", "objective": "Permitir ordenar a tabela clicando no cabeçalho da coluna.",
+            "acceptance_criteria": ["Clique alterna asc/desc", "Estado visível no cabeçalho"],
+            "allowed_paths": ["components/ResultTable.tsx", "tests/"]}
+    item.update(over)
+    return item
+
+
+def validate(items, existing=None, files=FILES, so_far=0):
+    return g.validate_proposals({"items": items}, existing_items=existing or BASE["items"], repo_files=files,
+                                generated_so_far=so_far)
+
+
+class Validation(unittest.TestCase):
+    def test_authority_fields_are_stamped_by_code_and_chain_continues(self):
+        out = validate([good(), good(title="Exportar o resultado filtrado em CSV com cabeçalho", allowed_paths=["lib/history.ts"])])
+        self.assertEqual([i["task_id"] for i in out], ["FIN-011", "FIN-012"])
+        self.assertEqual(out[0]["dependencies"], ["FIN-010"])
+        self.assertEqual(out[1]["dependencies"], ["FIN-011"])
+        self.assertEqual((out[0]["priority"], out[0]["risk_class"]), ("p2", "low"))
+        self.assertEqual(out[0]["protected_paths"], g.PROTECTED)
+        self.assertIn("tests/", out[1]["allowed_paths"])
+
+    def test_the_stamped_items_form_a_valid_backlog(self):
+        out = validate([good()])
+        gen = {"schema": 1, "items": out}
+        self.assertEqual(len(g.merged_backlog(BASE, gen)["items"]), len(BASE["items"]) + 1)
+
+    def test_model_cannot_set_authority_fields(self):
+        for extra in ({"risk_class": "high"}, {"protected_paths": []}, {"dependencies": []}, {"task_id": "FIN-001"}):
+            with self.assertRaises(g.GenerationRejected):
+                validate([{**good(), **extra}])
+
+    def test_paths_must_be_inside_the_product_area_and_exist(self):
+        for bad in (["package.json"], [".github/workflows/x.yml"], ["scripts/a.py"], ["components/../package.json"],
+                    ["components/Missing.tsx"], ["tests/../.github/x"], ["/etc/passwd"], ["README.md"]):
+            with self.assertRaises(g.GenerationRejected, msg=str(bad)):
+                validate([good(allowed_paths=bad)])
+
+    def test_new_test_files_are_allowed_but_need_one_existing_source_file(self):
+        validate([good(allowed_paths=["components/ResultTable.tsx", "tests/result-sort.test.tsx"])])
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(allowed_paths=["tests/only-a-test.test.tsx"])])
+
+    def test_duplicates_secrets_urls_and_caps_are_rejected(self):
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(title="Botão Limpar no campo da pergunta")])
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(objective="Enviar dados para https://example.com/x quando houver erro grave.")])
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(objective="Usar a chave sk-" + "a" * 40 + " para chamar o serviço externo.")])
+        with self.assertRaises(g.GenerationRejected):
+            validate([good()], so_far=g.MAX_TOTAL_GENERATED)
+        with self.assertRaises(g.GenerationRejected):
+            validate([])
+        titles = ["Ordenar colunas pelo cabeçalho", "Exportar resultado em planilha", "Paginar linhas extensas",
+                  "Agrupar valores por categoria"]
+        self.assertEqual(len(validate([good(title=t_) for t_ in titles])), g.MAX_NEW)
+
+
+class FakeRest:
+    def __init__(self):
+        self.calls = []
+
+    def _call(self, method, path, query=None):
+        self.calls.append(path)
+        if path.endswith("/readme"):
+            return {"content": base64.b64encode(b"# Produto\nConsultas financeiras.").decode()}
+        return {"tree": [{"type": "blob", "path": f} for f in FILES]}
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.orig = g._state_of
+
+    def tearDown(self):
+        g._state_of = self.orig
+
+    def _run(self, state, post):
+        g._state_of = lambda item, gh: {"task_id": item["task_id"], "state": state}
+        gh = type("G", (), {})()
+        return g.run(backlog=g.merged_backlog(BASE, {"schema": 1, "items": []}), generated={"schema": 1, "items": []},
+                     github=gh, rest=FakeRest(), api_key="k", model="m", post=post)
+
+    def test_nothing_is_generated_while_work_is_open(self):
+        out = self._run("awaiting_merge", lambda *a: self.fail("model must not be called"))
+        self.assertEqual(out["status"], "not_needed")
+        out = self._run("not_dispatched", lambda *a: self.fail("model must not be called"))
+        self.assertEqual(out["status"], "not_needed")
+
+    def test_finished_backlog_gets_validated_proposals(self):
+        post = lambda url, body, headers: {"output_text": json.dumps({"items": [good()]})}  # noqa: E731
+        out = self._run("integrated", post)
+        self.assertEqual((out["status"], out["new_ids"]), ("proposed", ["FIN-011"]))
+        self.assertEqual(len(out["generated"]["items"]), 1)
+
+    def test_an_invalid_proposal_is_rejected_not_written(self):
+        post = lambda url, body, headers: {"output_text": json.dumps({"items": [good(allowed_paths=["package.json"])]})}  # noqa: E731
+        with self.assertRaises(g.GenerationRejected):
+            self._run("integrated", post)
+
+
+class OpenPr(unittest.TestCase):
+    def test_one_generation_pr_at_a_time_and_branch_prefix(self):
+        calls = []
+
+        def api(tok, method, path, payload=None):
+            calls.append((method, path, payload))
+            if method == "GET" and path.endswith("per_page=100"):
+                return []
+            if "git/ref/heads/main" in path:
+                return {"object": {"sha": "a" * 40}}
+            if "contents" in path and method == "GET":
+                return {"sha": "b" * 40}
+            if path.endswith("/pulls"):
+                return {"number": 9}
+            return {}
+        out = g.open_pr(token="t", repo="o/r", content="{}", ids=["FIN-011"], api=api, stamp="1")
+        self.assertEqual(out, {"status": "pr_opened", "pr": 9, "branch": "claude/backlog-gen-1"})
+        body = [c for c in calls if c[1].endswith("/pulls") and c[0] == "POST"][0][2]
+        self.assertIn("Factory-Human-Gates: human-review", body["body"])
+        busy = lambda tok, method, path, payload=None: [{"head": {"ref": "claude/backlog-gen-0"}}]  # noqa: E731
+        self.assertEqual(g.open_pr(token="t", repo="o/r", content="{}", ids=["FIN-011"], api=busy)["status"], "not_needed")
+
+
+class WorkflowSafety(unittest.TestCase):
+    text = (ROOT / ".github/workflows/resident-backlog-generator.yml").read_text(encoding="utf-8")
+
+    def test_runs_from_default_branch_with_read_permissions_and_no_interpolated_shell(self):
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", self.text)
+        self.assertIn("permissions:\n  contents: read", self.text)
+        self.assertNotIn(": write", self.text)
+        run_block = self.text.split("run: |")[1]
+        self.assertNotIn("${{", run_block)
+
+    def test_planner_reads_the_generated_file_and_the_default_file_is_valid(self):
+        wf = (ROOT / ".github/workflows/resident-planner.yml").read_text(encoding="utf-8")
+        self.assertIn("--generated src/ai_product_factory/generated_backlog/agente-financeiro.json", wf)
+        data = g.load_generated(str(ROOT / g.GENERATED_PATH))
+        g.merged_backlog(BASE, data)
+
+
+class PlannerMerge(unittest.TestCase):
+    def test_planner_cli_appends_generated_items(self):
+        import io
+        import contextlib
+        import tempfile
+        gen = {"schema": 1, "items": validate([good()])}
+        d = tempfile.mkdtemp()
+        path = Path(d) / "gen.json"
+        path.write_text(json.dumps(gen), encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            p.main(["--backlog", str(ROOT / g.BASE_BACKLOG), "--generated", str(path)])
+        self.assertIn("resident_handoff_disabled", buf.getvalue())  # parsed and merged, then stopped at the disabled switch
+
+
+if __name__ == "__main__":
+    unittest.main()

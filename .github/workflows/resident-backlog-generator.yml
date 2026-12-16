@@ -1,0 +1,48 @@
+name: resident-backlog-generator
+
+# When every task of the Financeiro backlog has finished, the Factory writes the next
+# backlog items itself from the product spec (README) and opens a pull request that goes
+# through the independent governance review and the autonomous merge. The model only
+# proposes; ids, dependencies, risk and path limits are stamped by code
+# (src/ai_product_factory/resident_backlog_generator.py). Runs from the default branch
+# after every planner run; it does nothing while any backlog task is still open.
+
+on:
+  workflow_run:
+    workflows: [resident-planner]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resident-backlog-generator
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: >-
+      vars.FACTORY_RESIDENT_PLANNER_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - name: Write the next backlog items when the backlog is finished
+        env:
+          FACTORY_GITHUB_TOKEN: ${{ secrets.FACTORY_GITHUB_TOKEN }}
+          GOVERNANCE_REVIEW_API_KEY: ${{ secrets.GOVERNANCE_REVIEW_API_KEY || secrets.OPENAI_API_KEY }}
+          GOVERNANCE_REVIEW_MODEL: ${{ vars.GOVERNANCE_REVIEW_MODEL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=src python -m ai_product_factory.resident_backlog_generator \
+            --out "$RUNNER_TEMP/generated.json" --open-pr | tee "$RUNNER_TEMP/gen.json"
+          { echo '### resident-backlog-generator'; echo '```json'; cat "$RUNNER_TEMP/gen.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -9,7 +9,7 @@ name: resident-planner
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       closed_issues:
@@ -49,5 +49,6 @@ jobs:
           set -euo pipefail
           PYTHONPATH=src python -m ai_product_factory.resident_agent_planner \
             --backlog docs/option-c/backlog/agente-financeiro.json \
+            --generated src/ai_product_factory/generated_backlog/agente-financeiro.json \
             --closed-issues "${PLANNER_CLOSED_ISSUES:-}" | tee "$RUNNER_TEMP/plan.json"
           { echo '### resident-planner'; echo '```json'; cat "$RUNNER_TEMP/plan.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

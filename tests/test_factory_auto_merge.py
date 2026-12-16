@@ -132,6 +132,22 @@ class AutoMerge(unittest.TestCase):
         self.assertEqual(calls[-1], ("PUT", "/repos/o/r/pulls/7/merge", {"sha": SHA, "merge_method": "squash"}))
 
 
+class WakePlanner(unittest.TestCase):
+    def test_only_a_generated_backlog_merge_wakes_the_planner(self):
+        calls = []
+        gh = lambda tok, method, path, payload=None: calls.append((method, path, payload))  # noqa: E731
+        self.assertEqual(m.wake_planner("o/r", [BACKLOG], "t", gh), {})
+        self.assertEqual(calls, [])
+        gen = {"filename": m.GENERATED_BACKLOG}
+        self.assertEqual(m.wake_planner("o/r", [gen], "t", gh), {"planner_woken": True})
+        self.assertEqual(calls, [("POST", "/repos/o/r/actions/workflows/resident-planner.yml/dispatches", {"ref": "main"})])
+
+    def test_a_failed_wake_does_not_undo_the_merge(self):
+        def boom(*a, **k):
+            raise OSError("x")
+        self.assertEqual(m.wake_planner("o/r", [{"filename": m.GENERATED_BACKLOG}], "t", boom), {"planner_woken": False})
+
+
 class WaitForAttestation(unittest.TestCase):
     FILES = [{"filename": "src/ai_product_factory/x.py", "status": "modified", "patch": "+x"}]
 
