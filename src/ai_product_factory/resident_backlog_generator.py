@@ -135,18 +135,42 @@ def validate_proposals(raw: Any, *, existing_items: list[dict[str, Any]], repo_f
     return out
 
 
-def build_prompt(readme: str, existing: list[dict[str, Any]], states: dict[str, str], files: list[str]) -> str:
+SOURCE_PREFIXES = ("components/", "lib/")
+MAX_SOURCE_FILES = 24
+MAX_SOURCE_CHARS = 3500
+
+
+def read_sources(rest: Any, repo: str, files: list[str]) -> dict[str, str]:
+    """Current text of the product's own source files, so the model can see what is already implemented."""
+    import base64
+    picked = sorted(f for f in files if f.startswith(SOURCE_PREFIXES) and f.endswith((".ts", ".tsx")))
+    out: dict[str, str] = {}
+    for path in picked[:MAX_SOURCE_FILES]:
+        try:
+            row = rest._call("GET", f"/repos/{repo}/contents/{path}", query={"ref": "main"})
+            out[path] = base64.b64decode((row or {}).get("content") or "").decode("utf-8", "replace")[:MAX_SOURCE_CHARS]
+        except (OSError, ValueError, HandoffRejected):
+            continue
+    return out
+
+
+def build_prompt(readme: str, existing: list[dict[str, Any]], states: dict[str, str], files: list[str],
+                 sources: dict[str, str] | None = None) -> str:
     done = "\n".join(f"- {i['task_id']} [{states.get(i['task_id'], '?')}] {i['title']}" for i in existing)
     tree = "\n".join(sorted(f for f in files if f.startswith(ALLOWED_PREFIXES))[:150])
+    code = "\n".join(f"--- {path}\n{text}" for path, text in sorted((sources or {}).items()))
     return (
         "You plan the next small product tasks for an existing financial query web app, from its README (the product "
         "spec). Propose at most 3 NEW tasks that a coding agent can finish in one small pull request each. Rules: "
         "user-visible or developer-facing improvements only inside the app's own components and libraries; no "
         "dependency changes, no CI or scripts, no database migrations, no secrets, no integrations with external "
         "systems, no changes to authentication or tenancy. Do not repeat any task already listed. Each task must "
-        "name only files from the list given (new test files under tests/ are fine). Answer ONLY JSON: "
+        "name only files from the list given (new test files under tests/ are fine). Read the current source code "
+        "below first: never propose a criterion the code already satisfies, and every task must need a change to at "
+        "least one source file under components/ or lib/ in addition to its test. Answer ONLY JSON: "
         '{"items":[{"title":string,"objective":string,"acceptance_criteria":[string],"allowed_paths":[string]}]}.\n\n'
-        f"README (product spec):\n{readme[:12000]}\n\nTasks already created:\n{done}\n\nFiles you may name:\n{tree}\n")
+        f"README (product spec):\n{readme[:12000]}\n\nTasks already created:\n{done}\n\nFiles you may name:\n{tree}\n"
+        f"\nCurrent source code (what is already implemented):\n{code}\n")
 
 
 def _post(url: str, body: dict, headers: dict) -> dict:
@@ -188,7 +212,8 @@ def run(*, backlog: dict[str, Any], generated: dict[str, Any], github: RestHando
     readme = base64.b64decode(readme_row["content"]).decode("utf-8", "replace")
     tree = rest._call("GET", f"/repos/{repo}/git/trees/main", query={"recursive": "1"})
     files = [e["path"] for e in tree.get("tree", []) if e.get("type") == "blob"]
-    prompt = build_prompt(readme, backlog["items"], {s["task_id"]: s["state"] for s in states}, files)
+    sources = read_sources(rest, repo, files)
+    prompt = build_prompt(readme, backlog["items"], {s["task_id"]: s["state"] for s in states}, files, sources)
     proposals = ask_model(prompt, api_key=api_key, model=model, post=post)
     items = validate_proposals(proposals, existing_items=backlog["items"], repo_files=set(files),
                                generated_so_far=len(generated["items"]))
