@@ -74,7 +74,7 @@ def validate_proposals(raw: Any, *, existing_items: list[dict[str, Any]], repo_f
         raise GenerationRejected("generated_total_cap_reached")
     if not isinstance(raw, dict) or not isinstance(raw.get("items"), list):
         raise GenerationRejected("proposal_shape_invalid")
-    proposals = raw["items"][:MAX_NEW]
+    proposals = raw["items"][:min(MAX_NEW, MAX_TOTAL_GENERATED - generated_so_far)]
     if not proposals:
         raise GenerationRejected("no_proposals")
     titles = [i["title"] for i in existing_items]
@@ -104,7 +104,7 @@ def validate_proposals(raw: Any, *, existing_items: list[dict[str, Any]], repo_f
                     or not path.startswith(ALLOWED_PREFIXES)):
                 raise GenerationRejected(f"path_not_allowed:{str(path)[:60]}")
             is_test_dir = path == "tests/" or (path.startswith("tests/") and path not in repo_files)
-            if not (path in repo_files or is_test_dir or path.endswith("/")):
+            if not (path in repo_files or is_test_dir):
                 raise GenerationRejected(f"path_unknown:{path}")
             clean_paths.append(path)
         if not any(p_ in repo_files for p_ in clean_paths):
@@ -232,9 +232,12 @@ def open_pr(*, token: str, repo: str, content: str, ids: list[str],
             api: Callable[..., Any] = _api, stamp: str = "") -> dict[str, Any]:
     """Branch from main, commit the generated file, open the PR. One open generation PR at a time."""
     import base64
-    open_prs = api(token, "GET", f"/repos/{repo}/pulls?state=open&per_page=100")
-    if any(str((p.get("head") or {}).get("ref", "")).startswith("claude/backlog-gen-") for p in open_prs):
-        return {"status": "not_needed", "reason": "generation_pr_already_open"}
+    for page in range(1, 6):
+        open_prs = api(token, "GET", f"/repos/{repo}/pulls?state=open&per_page=100&page={page}")
+        if any(str((p.get("head") or {}).get("ref", "")).startswith("claude/backlog-gen-") for p in open_prs):
+            return {"status": "not_needed", "reason": "generation_pr_already_open"}
+        if len(open_prs) < 100:
+            break
     base_sha = api(token, "GET", f"/repos/{repo}/git/ref/heads/main")["object"]["sha"]
     branch = f"claude/backlog-gen-{stamp or ids[0].lower()}"
     api(token, "POST", f"/repos/{repo}/git/refs", {"ref": f"refs/heads/{branch}", "sha": base_sha})

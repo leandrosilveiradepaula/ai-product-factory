@@ -51,6 +51,15 @@ class Validation(unittest.TestCase):
             with self.assertRaises(g.GenerationRejected, msg=str(bad)):
                 validate([good(allowed_paths=bad)])
 
+    def test_new_directories_and_the_total_cap_are_enforced(self):
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(allowed_paths=["components/ResultTable.tsx", "lib/new-area/"])])
+        with self.assertRaises(g.GenerationRejected):
+            validate([good(allowed_paths=["components/ResultTable.tsx", "components/"])])
+        titles = ["Ordenar colunas pelo cabeçalho", "Exportar resultado em planilha", "Paginar linhas extensas"]
+        out = validate([good(title=t_) for t_ in titles], so_far=g.MAX_TOTAL_GENERATED - 1)
+        self.assertEqual(len(out), 1)
+
     def test_new_test_files_are_allowed_but_need_one_existing_source_file(self):
         validate([good(allowed_paths=["components/ResultTable.tsx", "tests/result-sort.test.tsx"])])
         with self.assertRaises(g.GenerationRejected):
@@ -120,7 +129,7 @@ class OpenPr(unittest.TestCase):
 
         def api(tok, method, path, payload=None):
             calls.append((method, path, payload))
-            if method == "GET" and path.endswith("per_page=100"):
+            if method == "GET" and "state=open" in path:
                 return []
             if "git/ref/heads/main" in path:
                 return {"object": {"sha": "a" * 40}}

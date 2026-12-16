@@ -168,21 +168,6 @@ def _gh(token: str, method: str, path: str, payload: dict | None = None) -> Any:
     return json.loads(raw) if raw else {}
 
 
-GENERATED_BACKLOG = "src/ai_product_factory/generated_backlog/agente-financeiro.json"
-
-
-def wake_planner(repo: str, files: list[dict[str, Any]], token: str, gh: Callable[..., Any]) -> dict[str, Any]:
-    """New Factory-generated backlog items just landed: a merge by GITHUB_TOKEN triggers no workflow, so wake the
-    planner explicitly (best effort; the hourly planner run is the safety net)."""
-    if not any(f.get("filename") == GENERATED_BACKLOG for f in files):
-        return {}
-    try:
-        gh(token, "POST", f"/repos/{repo}/actions/workflows/resident-planner.yml/dispatches", {"ref": "main"})
-        return {"planner_woken": True}
-    except OSError:
-        return {"planner_woken": False}
-
-
 WAIT_ATTEMPTS = 12
 WAIT_SECONDS = 20
 
@@ -200,8 +185,7 @@ def run(*, repo: str, pr_number: int, head_sha: str, token: str,
         klass, why = evaluate(pr, files, runs.get("check_runs", []), head_sha)
         if klass is not None:
             gh(token, "PUT", f"/repos/{repo}/pulls/{pr_number}/merge", {"sha": head_sha, "merge_method": "squash"})
-            note = wake_planner(repo, files, token, gh)
-            return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha, **note}
+            return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha}
         result = {"status": "not_eligible", "reasons": why}
         if why != ["attestation_missing"] or attempt == attempts - 1:
             return result
