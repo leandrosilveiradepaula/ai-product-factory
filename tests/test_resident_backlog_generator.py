@@ -70,6 +70,14 @@ class Validation(unittest.TestCase):
             validate([good(title="Botão Limpar no campo da pergunta")])
         with self.assertRaises(g.GenerationRejected):
             validate([good(objective="Enviar dados para https://example.com/x quando houver erro grave.")])
+        for evil in ("Chamar HTTPS://example.com para enviar dados quando houver erro.",
+                     "Guardar o token ghs_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4 no estado da tela.",
+                     "Enviar para www.exemplo.com.br os dados da consulta atual.",
+                     "Usar `rm -rf` ao limpar o histórico da consulta antiga.",
+                     "Ler a variável " + "A" * 40 + " do ambiente do navegador."):
+            with self.assertRaises(g.GenerationRejected, msg=evil):
+                validate([good(objective=evil)])
+        validate([good(objective="Permitir ordenar a tabela (asc/desc) clicando no cabeçalho, sem perder o filtro: 100% local.")])
         with self.assertRaises(g.GenerationRejected):
             validate([good(objective="Usar a chave sk-" + "a" * 40 + " para chamar o serviço externo.")])
         with self.assertRaises(g.GenerationRejected):

@@ -36,8 +36,16 @@ FORBIDDEN_FRAGMENTS = (".github", "scripts/", "migrations", "workflows", ".env",
 PROTECTED = [".github/", "scripts/", "migrations/", "workflows/", ".env.example", "package.json",
              "package-lock.json"]
 OUT_OF_SCOPE = ["Integração Watson/n8n", "Persistência no servidor", "Mudança de identidade ou tenant"]
-SECRET_RE = re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
-                       r"|sk-[A-Za-z0-9_-]{30,}|AKIA[0-9A-Z]{16}|https?://)")
+SECRET_RE = re.compile(r"(-----BEGIN|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{12,}"
+                       r"|xox[a-z]-|eyJ[A-Za-z0-9_-]{20,}|://|www\.|[A-Za-z0-9+/_=-]{32,})", re.IGNORECASE)
+# Free text from the model is plain prose only: letters (with accents), digits, spaces and basic punctuation.
+_PROSE = re.compile(r"^[\w\s.,;:()/'\"%+!?&-]+$")
+
+
+def _prose_ok(text: str) -> bool:
+    return bool(_PROSE.match(text)) and not SECRET_RE.search(text)
+
+
 _PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,120}$")
 
 
@@ -94,9 +102,11 @@ def validate_proposals(raw: Any, *, existing_items: list[dict[str, Any]], repo_f
             raise GenerationRejected("criteria_invalid")
         if not isinstance(paths, list) or not 1 <= len(paths) <= 6:
             raise GenerationRejected("paths_invalid")
-        for text in [title, objective, *criteria, *paths]:
-            if SECRET_RE.search(text):
-                raise GenerationRejected("secret_or_url_in_proposal")
+        for text in [title, objective, *criteria]:
+            if not isinstance(text, str) or not _prose_ok(text):
+                raise GenerationRejected("text_not_plain_prose_or_secret_like")
+        if any(not isinstance(x, str) or SECRET_RE.search(x.replace("/", " ").replace(".", " ")) for x in paths):
+            raise GenerationRejected("secret_like_path")
         clean_paths: list[str] = []
         for path in paths:
             if (not isinstance(path, str) or not _PATH.match(path)
