@@ -236,3 +236,39 @@ class Cli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchRateLimitRetry(unittest.TestCase):
+    def _adapter(self, outcomes):
+        import ai_product_factory.resident_agent_handoff as h
+        from ai_product_factory.github_rest import GitHubRequestError
+
+        calls = []
+
+        class Rest:
+            def _call(self, method, path, query=None):
+                calls.append(path)
+                out = outcomes.pop(0)
+                if isinstance(out, int):
+                    raise GitHubRequestError(out)
+                return out
+
+        gh = h.RestHandoffGitHub("o/r", rest=Rest())
+        gh._SEARCH_PAUSE = 0
+        gh._SEARCH_RETRY_WAITS = (0, 0, 0)
+        return gh, calls
+
+    def test_403_is_retried_then_succeeds(self):
+        gh, calls = self._adapter([403, 429, {"items": []}])
+        self.assertEqual(gh.issues_with_text("x"), [])
+        self.assertEqual(len(calls), 3)
+
+    def test_other_errors_and_exhausted_retries_still_fail(self):
+        from ai_product_factory.github_rest import GitHubRequestError
+
+        gh, _ = self._adapter([500])
+        with self.assertRaises(GitHubRequestError):
+            gh.issues_with_text("x")
+        gh, _ = self._adapter([403, 403, 403, 403])
+        with self.assertRaises(GitHubRequestError):
+            gh.issues_with_text("x")

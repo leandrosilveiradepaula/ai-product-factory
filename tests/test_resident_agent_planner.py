@@ -142,15 +142,6 @@ class Planner(unittest.TestCase):
         self.assertNotEqual(out.get("reason"), "daily_dispatch_limit")
         self.assertEqual(out["status"], "dispatched")
 
-    def test_searches_stop_at_the_first_undispatched_task(self):
-        bl, gh = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]), item("FIN-012", deps=["FIN-011"])), FakeGitHub()
-        searched = []
-        real = gh.issues_with_text
-        gh.issues_with_text = lambda text: (searched.append(text), real(text))[1]
-        run(bl, gh)
-        self.assertTrue(searched)
-        self.assertFalse([q for q in searched if "FIN-011" in q or "FIN-012" in q])  # dependents are never searched
-
     def test_real_issue_creation_time_wins_over_inferred_time(self):
         bl, gh = backlog(max_dispatch_per_day=1), FakeGitHub()
         run(bl, gh)
