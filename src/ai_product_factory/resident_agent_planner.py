@@ -142,8 +142,16 @@ def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[s
     now = now or _now()
     if backlog["repository"] not in targets:
         return {"status": "blocked", "reason": "target_not_enabled"}
-    states = [_state_of(item, github) for item in backlog["items"]]
-    by_id = {s["task_id"]: s for s in states}
+    by_id: dict[str, dict[str, Any]] = {}
+    for item in backlog["items"]:
+        deps = item.get("dependencies", [])
+        # A task whose dependency was never dispatched cannot have been dispatched by this planner:
+        # skip its GitHub search (the search API has a tight rate limit and answers 403 when it is hit in a burst).
+        if deps and any(by_id.get(d, {}).get("state") == "not_dispatched" for d in deps):
+            by_id[item["task_id"]] = {"task_id": item["task_id"], "state": "not_dispatched"}
+        else:
+            by_id[item["task_id"]] = _state_of(item, github)
+    states = [by_id[item["task_id"]] for item in backlog["items"]]
     attention = [s["task_id"] for s in states if s["state"] in FAILED]
     in_flight = [s for s in states if s["state"] in IN_FLIGHT]
     report = {"states": states, "needs_attention": attention}
