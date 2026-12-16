@@ -10,6 +10,12 @@ name: resident-planner
 on:
   schedule:
     - cron: '17 * * * *'
+  # New backlog items reaching main (written by the generator) wake the planner at once, even when the agent is idle.
+  push:
+    branches: [main]
+    paths:
+      - 'src/ai_product_factory/generated_backlog/**'
+      - 'docs/option-c/backlog/**'
   workflow_dispatch:
     inputs:
       closed_issues:

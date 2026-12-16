@@ -8,8 +8,15 @@ class ResidentPlannerWorkflow(unittest.TestCase):
     def test_disabled_by_default_and_runs_from_default_branch(self):
         self.assertIn("vars.FACTORY_RESIDENT_PLANNER_ENABLED == 'true'", TEXT)
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", TEXT)
-        for forbidden in ("pull_request", "push:", "workflow_run"):
+        for forbidden in ("pull_request", "workflow_run"):
             self.assertNotIn(forbidden, TEXT)
+
+    def test_push_trigger_is_limited_to_main_and_backlog_files(self):
+        head = TEXT.split("permissions:")[0]
+        self.assertEqual(head.count("push:"), 1)
+        self.assertIn("branches: [main]", head)
+        self.assertIn("'src/ai_product_factory/generated_backlog/**'", head)
+        self.assertIn("'docs/option-c/backlog/**'", head)
 
     def test_minimal_secret_and_permissions(self):
         self.assertEqual(TEXT.count("secrets."), 1)
