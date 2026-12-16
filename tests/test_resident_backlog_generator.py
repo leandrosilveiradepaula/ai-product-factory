@@ -107,6 +107,10 @@ class SourceAwarePrompt(unittest.TestCase):
         self.assertIn("never propose a criterion the code already satisfies", prompt)
         self.assertIn("at least one source file", prompt)
 
+    def test_prompt_forbids_watson_work(self):
+        prompt = g.build_prompt("# P", BASE["items"], {}, ["components/A.tsx"], {})
+        self.assertIn("never propose work about Watson", prompt)
+
     def test_read_sources_is_bounded_and_skips_tests_and_failures(self):
         calls = []
 
