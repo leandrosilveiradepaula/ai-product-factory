@@ -92,6 +92,16 @@ class Planner(unittest.TestCase):
         by_id["FIN-010"]["state"] = "candidate_closed"
         self.assertFalse(p._dependency_met("FIN-010", by_id, bl))
 
+    def test_paused_backlog_dispatches_nothing_and_rejects_non_boolean(self):
+        bl = backlog(item("FIN-010"))
+        bl["paused"] = True
+        out = run(bl, FakeGitHub(), NOW)
+        self.assertEqual(out, {"status": "paused", "reason": "owner_pause_switch"})
+        bad = backlog(item("FIN-010"))
+        bad["paused"] = "yes"
+        with self.assertRaises(h.HandoffRejected):
+            p.load_backlog(bad)
+
     def test_no_change_ok_must_name_known_tasks(self):
         with self.assertRaises(h.HandoffRejected):
             backlog(item("FIN-010"), no_change_ok=["FIN-999"])

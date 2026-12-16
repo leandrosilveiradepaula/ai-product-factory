@@ -31,7 +31,8 @@ FAILED = frozenset({"candidate_closed", "closed_without_candidate"})
 _TOP = {"schema", "project_key", "repository", "authorization_ref", "requirements_ref",
         "expiry_days", "stall_hours", "items"}
 # max_dispatch_per_day is optional; absent means NO daily limit (owner decision 15/12).
-_OPTIONAL_TOP = {"no_change_ok", "max_dispatch_per_day"}
+# "paused": true is the owner's pause switch (decision 16/12): nothing new is dispatched or generated.
+_OPTIONAL_TOP = {"no_change_ok", "max_dispatch_per_day", "paused"}
 _ITEM = {"task_id", "title", "objective", "acceptance_criteria", "priority", "risk_class",
          "allowed_paths", "protected_paths", "out_of_scope", "dependencies"}
 
@@ -50,6 +51,8 @@ def load_backlog(data: object) -> dict[str, Any]:
     if "max_dispatch_per_day" in data and (type(data["max_dispatch_per_day"]) is not int
                                            or not 1 <= data["max_dispatch_per_day"] <= 1000):
         raise HandoffRejected("backlog_max_dispatch_per_day_invalid")
+    if "paused" in data and type(data["paused"]) is not bool:
+        raise HandoffRejected("backlog_paused_invalid")
     items = data["items"]
     if not isinstance(items, list) or not 1 <= len(items) <= 50:
         raise HandoffRejected("backlog_items_invalid")
@@ -145,6 +148,8 @@ def plan(backlog: dict[str, Any], github: HandoffGitHub, *, targets: frozenset[s
     now = now or _now()
     if backlog["repository"] not in targets:
         return {"status": "blocked", "reason": "target_not_enabled"}
+    if backlog.get("paused") is True:
+        return {"status": "paused", "reason": "owner_pause_switch"}
     states = [_state_of(item, github) for item in backlog["items"]]
     by_id = {s["task_id"]: s for s in states}
     attention = [s["task_id"] for s in states if s["state"] in FAILED]

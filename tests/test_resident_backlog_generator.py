@@ -8,6 +8,7 @@ from ai_product_factory import resident_agent_planner as p
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = json.loads((ROOT / g.BASE_BACKLOG).read_text(encoding="utf-8"))
+BASE.pop("paused", None)  # the owner pause switch must not change what these tests exercise
 FILES = {"components/QuestionInput.tsx", "components/ResultTable.tsx", "lib/history.ts", "package.json",
          ".github/workflows/x.yml", "README.md"}
 
@@ -127,6 +128,15 @@ class SourceAwarePrompt(unittest.TestCase):
         self.assertNotIn("lib/bad.ts", out)
         self.assertLessEqual(len(calls), g.MAX_SOURCE_FILES)
         self.assertTrue(all(len(v) <= g.MAX_SOURCE_CHARS for v in out.values()))
+
+
+class PauseSwitch(unittest.TestCase):
+    def test_paused_backlog_generates_nothing(self):
+        paused = {**BASE, "paused": True}
+        out = g.run(backlog=g.merged_backlog(paused, {"schema": 1, "items": []}), generated={"schema": 1, "items": []},
+                    github=None, rest=None, api_key="k", model="m",
+                    post=lambda *a: self.fail("model must not be called"))
+        self.assertEqual(out, {"status": "not_needed", "reason": "owner_pause_switch"})
 
 
 class Run(unittest.TestCase):
