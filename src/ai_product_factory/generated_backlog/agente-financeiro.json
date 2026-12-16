@@ -301,6 +301,105 @@
       "dependencies": [
         "FIN-019"
       ]
+    },
+    {
+      "task_id": "FIN-021",
+      "title": "Desabilitar carregamento de JSON manual vazio",
+      "objective": "Evitar tentativas de carregar um retorno Watson vazio ou composto apenas por espaços.",
+      "acceptance_criteria": [
+        "O botão Carregar Resultado fica desabilitado quando o campo está vazio ou contém apenas espaços em branco, e enquanto a geração de SQL estiver em andamento.",
+        "Ao inserir conteúdo não vazio e sem geração em andamento, o botão volta a ficar habilitado e chama onLoadResult.",
+        "Testes cobrem os estados vazio, com espaços, preenchido e geração em andamento."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ManualWatsonResultInput.tsx",
+        "tests/manual-watson-result-input.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-020"
+      ]
+    },
+    {
+      "task_id": "FIN-022",
+      "title": "Associar o controle ao conteúdo do acordeão",
+      "objective": "Tornar a relação entre o botão do acordeão e seu conteúdo identificável por tecnologias assistivas.",
+      "acceptance_criteria": [
+        "Quando aberto, o botão referencia por aria-controls o identificador único do conteúdo exibido; quando fechado, não referencia um elemento inexistente.",
+        "O estado aria-expanded continua refletindo a abertura e o fechamento, inclusive com defaultOpen.",
+        "Testes cobrem abertura, fechamento e identificadores distintos em múltiplos acordeões."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/AccordionSection.tsx",
+        "tests/accordion-section.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-021"
+      ]
+    },
+    {
+      "task_id": "FIN-023",
+      "title": "Corrigir feedback de cópia no editor SQL",
+      "objective": "Evitar que o editor indique sucesso após uma tentativa de cópia que falhou.",
+      "acceptance_criteria": [
+        "Uma nova tentativa limpa o estado de sucesso anterior; uma falha mostra a mensagem de erro sem manter o rótulo Copiado.",
+        "O botão não inicia outra cópia enquanto uma operação estiver pendente, e temporizadores antigos não apagam o feedback de uma tentativa posterior.",
+        "Testes simulam sucesso seguido de falha, operação pendente e tentativas sucessivas com temporizadores."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/SqlEditor.tsx",
+        "tests/sql-editor.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-022"
+      ]
     }
   ]
 }
