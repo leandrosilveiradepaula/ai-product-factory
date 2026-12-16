@@ -499,6 +499,106 @@
       "dependencies": [
         "FIN-025"
       ]
+    },
+    {
+      "task_id": "FIN-027",
+      "title": "Oferecer CSV protegido para todos os resultados",
+      "objective": "Permitir exportar a tabela completa com proteção contra fórmulas de planilha, sem alterar a exportação original.",
+      "acceptance_criteria": [
+        "Adicionar uma ação de CSV protegido que exporte todas as linhas e colunas carregadas, independentemente do filtro, da paginação ou das colunas ocultas.",
+        "Neutralizar cabeçalhos e células de texto que possam ser interpretados como fórmulas, preservando valores numéricos negativos.",
+        "Manter a exportação integral original e a exportação filtrada existentes.",
+        "Testar o conteúdo dos arquivos, incluindo fórmulas, delimitadores e valores numéricos."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultTable.tsx",
+        "tests/result-table.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-026"
+      ]
+    },
+    {
+      "task_id": "FIN-028",
+      "title": "Identificar a origem do resumo executivo",
+      "objective": "Evitar que o texto do resumo atribua ao resultado carregado uma análise recebida do backend.",
+      "acceptance_criteria": [
+        "Quando o resumo do backend for usado por não haver linhas, identificá-lo como recebido do backend.",
+        "Quando houver linhas e o resumo for gerado localmente, identificá-lo como análise do resultado carregado.",
+        "Testar ambos os casos, inclusive quando há linhas e também existe um resumo do backend."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ExecutiveSummary.tsx",
+        "tests/executive-summary-component.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-027"
+      ]
+    },
+    {
+      "task_id": "FIN-029",
+      "title": "Anunciar erros a leitores de tela",
+      "objective": "Tornar perceptíveis os erros exibidos dinamicamente no fluxo de consulta.",
+      "acceptance_criteria": [
+        "Expor a mensagem e a orientação do componente de erro em uma região de alerta acessível.",
+        "Preservar a apresentação genérica de mensagens desconhecidas, sem expor detalhes arbitrários do serviço.",
+        "Testar a semântica de alerta e o conteúdo para erros conhecidos e desconhecidos."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ErrorMessage.tsx",
+        "tests/error-message.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-028"
+      ]
     }
   ]
 }
