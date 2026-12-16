@@ -599,6 +599,107 @@
       "dependencies": [
         "FIN-028"
       ]
+    },
+    {
+      "task_id": "FIN-030",
+      "title": "Associar o motivo de indisponibilidade à pergunta",
+      "objective": "Tornar a explicação de indisponibilidade do campo de pergunta identificável por tecnologias assistivas.",
+      "acceptance_criteria": [
+        "Quando houver disabledMessage, a mensagem tem um identificador único e é referenciada por aria-describedby no campo de pergunta e no botão de gerar SQL.",
+        "O campo continua referenciando a dica de atalho; sem disabledMessage, não há referência a uma mensagem inexistente.",
+        "Testes cobrem a presença e a ausência da mensagem e múltiplas instâncias do componente."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/QuestionInput.tsx",
+        "tests/question-input.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-029"
+      ]
+    },
+    {
+      "task_id": "FIN-031",
+      "title": "Exibir custos de IA sem contagem de tokens",
+      "objective": "Não ocultar valores de custo ou economia estimados quando a contagem de tokens não estiver disponível.",
+      "acceptance_criteria": [
+        "Quando houver custo ou economia numérica finita, o painel exibe os valores disponíveis mesmo sem tokens e sem indicação de cache utilizado.",
+        "Tokens ausentes não são apresentados como zero; valores monetários inválidos não são exibidos.",
+        "Quando não houver tokens, cache utilizado nem valores monetários válidos, permanece a mensagem de consumo indisponível.",
+        "Testes cobrem custo isolado, economia isolada, valores inválidos e o estado sem dados."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/LlmUsageSummary.tsx",
+        "tests/llm-usage-summary.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-030"
+      ]
+    },
+    {
+      "task_id": "FIN-032",
+      "title": "Corrigir feedback de cópia do relatório executivo",
+      "objective": "Evitar que o relatório indique sucesso de cópia após uma tentativa posterior malsucedida.",
+      "acceptance_criteria": [
+        "Ao iniciar uma cópia, o feedback de sucesso anterior é removido; uma rejeição da área de transferência exibe o erro sem manter sucesso visível.",
+        "Cópias bem-sucedidas consecutivas reiniciam o prazo do feedback, sem que um temporizador anterior o remova prematuramente.",
+        "Temporizadores são cancelados ao desmontar o componente.",
+        "Testes cobrem sucesso seguido de falha, sucessos consecutivos e desmontagem."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ExecutiveReportActions.tsx",
+        "tests/executive-report-actions.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-031"
+      ]
     }
   ]
 }
