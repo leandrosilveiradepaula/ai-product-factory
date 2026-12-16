@@ -154,6 +154,36 @@ class OpenPr(unittest.TestCase):
         self.assertEqual(g.open_pr(token="t", repo="o/r", content="{}", ids=["FIN-011"], api=busy)["status"], "not_needed")
 
 
+class WakeAfterMerge(unittest.TestCase):
+    def test_dispatches_the_planner_once_the_generation_pr_is_merged(self):
+        calls, states = [], [{"merged": False, "state": "open"}, {"merged": False, "state": "open"},
+                             {"merged": True, "state": "closed"}]
+
+        def api(tok, method, path, payload=None):
+            calls.append((method, path))
+            return states.pop(0) if method == "GET" and states else {}
+        sleeps = []
+        out = g.wake_planner_when_merged(token="t", repo="o/r", pr_number=9, api=api, sleep=sleeps.append, attempts=5)
+        self.assertEqual(out, {"planner_woken": True})
+        self.assertEqual(calls[-1], ("POST", "/repos/o/r/actions/workflows/resident-planner.yml/dispatches"))
+        self.assertEqual(len(sleeps), 1)
+
+    def test_gives_up_when_closed_unmerged_or_never_merged_or_dispatch_fails(self):
+        closed = lambda tok, m, p, payload=None: {"merged": False, "state": "closed"}  # noqa: E731
+        self.assertEqual(g.wake_planner_when_merged(token="t", repo="o/r", pr_number=9, api=closed,
+                                                   sleep=lambda s: None)["reason"], "pr_closed_without_merge")
+        opened = lambda tok, m, p, payload=None: {"merged": False, "state": "open"}  # noqa: E731
+        self.assertEqual(g.wake_planner_when_merged(token="t", repo="o/r", pr_number=9, api=opened,
+                                                   sleep=lambda s: None, attempts=3)["reason"], "not_merged_in_time")
+
+        def boom(tok, m, p, payload=None):
+            if m == "POST":
+                raise OSError("403")
+            return {"merged": True}
+        self.assertFalse(g.wake_planner_when_merged(token="t", repo="o/r", pr_number=9, api=boom,
+                                                    sleep=lambda s: None)["planner_woken"])
+
+
 class WorkflowSafety(unittest.TestCase):
     text = (ROOT / ".github/workflows/resident-backlog-generator.yml").read_text(encoding="utf-8")
 

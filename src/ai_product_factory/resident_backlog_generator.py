@@ -261,6 +261,28 @@ def open_pr(*, token: str, repo: str, content: str, ids: list[str],
     return {"status": "pr_opened", "pr": pr.get("number"), "branch": branch}
 
 
+def wake_planner_when_merged(*, token: str, repo: str, pr_number: int, api: Callable[..., Any] = _api,
+                             sleep: Callable[[float], None] | None = None, attempts: int = 36,
+                             pause: float = 15.0) -> dict[str, Any]:
+    """Merges done with the Actions token start no workflow, so the planner would only see the new items at its next
+    hourly run. Wait (bounded) for the autonomous merge, then dispatch the planner with the same token
+    (workflow_dispatch is an event the planner already accepts). Best effort: the hourly run is the safety net."""
+    import time
+    nap = sleep or time.sleep
+    for attempt in range(attempts):
+        try:
+            if api(token, "GET", f"/repos/{repo}/pulls/{pr_number}").get("merged"):
+                api(token, "POST", f"/repos/{repo}/actions/workflows/resident-planner.yml/dispatches", {"ref": "main"})
+                return {"planner_woken": True}
+            if api(token, "GET", f"/repos/{repo}/pulls/{pr_number}").get("state") == "closed":
+                return {"planner_woken": False, "reason": "pr_closed_without_merge"}
+        except OSError as exc:
+            return {"planner_woken": False, "reason": type(exc).__name__ + ":" + str(exc)[:80]}
+        if attempt < attempts - 1:
+            nap(pause)
+    return {"planner_woken": False, "reason": "not_merged_in_time"}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--backlog", default=BASE_BACKLOG)
@@ -297,6 +319,9 @@ def main(argv: list[str] | None = None) -> int:
                     from datetime import datetime, timezone
                     out = {**out, **open_pr(token=token, repo=repo, content=text, ids=out["new_ids"],
                                             stamp=datetime.now(timezone.utc).strftime("%Y%m%d%H%M"))}
+                    if out.get("status") == "pr_opened":
+                        print(json.dumps(out, ensure_ascii=False), flush=True)
+                        out = {**out, **wake_planner_when_merged(token=token, repo=repo, pr_number=int(out["pr"]))}
                 except OSError as exc:
                     out = {"status": "pr_failed", "reason": type(exc).__name__ + ":" + str(exc)[:120]}
     print(json.dumps(out, ensure_ascii=False))
