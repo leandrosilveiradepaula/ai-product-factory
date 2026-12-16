@@ -100,6 +100,31 @@ class FakeRest:
         return {"tree": [{"type": "blob", "path": f} for f in FILES]}
 
 
+class SourceAwarePrompt(unittest.TestCase):
+    def test_prompt_carries_current_source_and_forbids_already_implemented_criteria(self):
+        prompt = g.build_prompt("# P", BASE["items"], {}, ["components/A.tsx"], {"components/A.tsx": "export const A = 1"})
+        self.assertIn("--- components/A.tsx\nexport const A = 1", prompt)
+        self.assertIn("never propose a criterion the code already satisfies", prompt)
+        self.assertIn("at least one source file", prompt)
+
+    def test_read_sources_is_bounded_and_skips_tests_and_failures(self):
+        calls = []
+
+        class R:
+            def _call(self, method, path, query=None):
+                calls.append(path)
+                if path.endswith("bad.ts"):
+                    raise OSError("x")
+                return {"content": base64.b64encode(b"x" * 9000).decode()}
+
+        files = ["tests/a.test.ts", "lib/bad.ts", "lib/ok.ts", "README.md"] + [f"components/C{i:02d}.tsx" for i in range(40)]
+        out = g.read_sources(R(), "o/r", files)
+        self.assertNotIn("tests/a.test.ts", out)
+        self.assertNotIn("lib/bad.ts", out)
+        self.assertLessEqual(len(calls), g.MAX_SOURCE_FILES)
+        self.assertTrue(all(len(v) <= g.MAX_SOURCE_CHARS for v in out.values()))
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         self.orig = g._state_of
