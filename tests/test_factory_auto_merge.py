@@ -132,5 +132,48 @@ class AutoMerge(unittest.TestCase):
         self.assertEqual(calls[-1], ("PUT", "/repos/o/r/pulls/7/merge", {"sha": SHA, "merge_method": "squash"}))
 
 
+class WaitForAttestation(unittest.TestCase):
+    FILES = [{"filename": "src/ai_product_factory/x.py", "status": "modified", "patch": "+x"}]
+
+    def _gh(self, check_runs_by_call):
+        calls = {"n": 0, "put": 0}
+
+        def gh(tok, method, path, payload=None):
+            if method == "PUT":
+                calls["put"] += 1
+                return {}
+            if path.endswith("/files?per_page=100"):
+                return self.FILES
+            if "check-runs" in path:
+                i = min(calls["n"], len(check_runs_by_call) - 1)
+                calls["n"] += 1
+                return {"check_runs": check_runs_by_call[i]}
+            return PR
+        return gh, calls
+
+    def test_waits_for_a_late_attestation_then_merges(self):
+        body = {"head_sha": SHA, "diff_digest": gr.build_digest(SHA, self.FILES), "rubric_version": gr.RUBRIC_VERSION,
+                "verdict": "approve", "would_approve": True, "violations": []}
+        att = {"name": "governance-review", "conclusion": "success", "head_sha": SHA, "app": {"slug": "github-actions"},
+               "completed_at": "1", "output": {"summary": "```json\n" + json.dumps(body) + "\n```"}}
+        gh, calls = self._gh([GREEN, GREEN, GREEN + [att]])
+        sleeps = []
+        out = m.run(repo="o/r", pr_number=7, head_sha=SHA, token="t", gh=gh, sleep=sleeps.append)
+        self.assertEqual((out["status"], out["class"]), ("merged", "reviewed"))
+        self.assertEqual(len(sleeps), 2)
+
+    def test_gives_up_after_the_bound_and_never_waits_for_other_reasons(self):
+        gh, calls = self._gh([GREEN])
+        sleeps = []
+        out = m.run(repo="o/r", pr_number=7, head_sha=SHA, token="t", gh=gh, sleep=sleeps.append, attempts=3)
+        self.assertEqual(out["reasons"], ["attestation_missing"])
+        self.assertEqual((len(sleeps), calls["put"]), (2, 0))
+        red = [{**GREEN[0], "conclusion": "failure"}, GREEN[1]]
+        gh, calls = self._gh([red])
+        sleeps = []
+        m.run(repo="o/r", pr_number=7, head_sha=SHA, token="t", gh=gh, sleep=sleeps.append)
+        self.assertEqual(sleeps, [])
+
+
 if __name__ == "__main__":
     unittest.main()

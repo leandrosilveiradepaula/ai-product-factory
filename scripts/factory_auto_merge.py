@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import time
 import os
 import re
 import sys
@@ -167,17 +168,29 @@ def _gh(token: str, method: str, path: str, payload: dict | None = None) -> Any:
     return json.loads(raw) if raw else {}
 
 
+WAIT_ATTEMPTS = 12
+WAIT_SECONDS = 20
+
+
 def run(*, repo: str, pr_number: int, head_sha: str, token: str,
-        gh: Callable[..., Any] = _gh) -> dict[str, Any]:
-    pr = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}")
-    files = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}/files?per_page=100")
-    runs = gh(token, "GET", f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
-    klass, why = evaluate(pr, files, runs.get("check_runs", []), head_sha)
-    if klass is None:
-        return {"status": "not_eligible", "reasons": why}
-    gh(token, "PUT", f"/repos/{repo}/pulls/{pr_number}/merge",
-       {"sha": head_sha, "merge_method": "squash"})
-    return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha}
+        gh: Callable[..., Any] = _gh, sleep: Callable[[float], None] = time.sleep,
+        attempts: int = WAIT_ATTEMPTS) -> dict[str, Any]:
+    """Evaluate and merge. The independent reviewer starts when CI finishes, so when the ONLY thing missing is
+    its attestation, wait for it (bounded) instead of giving up and leaving the PR with no later trigger."""
+    result: dict[str, Any] = {"status": "not_eligible", "reasons": ["not_evaluated"]}
+    for attempt in range(max(1, attempts)):
+        pr = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}")
+        files = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}/files?per_page=100")
+        runs = gh(token, "GET", f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
+        klass, why = evaluate(pr, files, runs.get("check_runs", []), head_sha)
+        if klass is not None:
+            gh(token, "PUT", f"/repos/{repo}/pulls/{pr_number}/merge", {"sha": head_sha, "merge_method": "squash"})
+            return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha}
+        result = {"status": "not_eligible", "reasons": why}
+        if why != ["attestation_missing"] or attempt == attempts - 1:
+            return result
+        sleep(WAIT_SECONDS)
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
