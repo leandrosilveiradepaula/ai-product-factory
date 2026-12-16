@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import time
 import os
 import re
 import sys
@@ -31,6 +32,7 @@ _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 API = "https://api.github.com"
 REQUIRED_CHECKS = ("test", "factory-acceptance")
+REQUIRED_APP_ID = 15368  # the integration the repository ruleset requires for these checks (GitHub Actions)
 MAX_FILES = 20
 LOW_RISK_EXACT_ADDITIVE = ("tests/test_resident_agent_planner.py",)
 LOW_RISK_PREFIXES = ("docs/option-c/backlog/", "docs/option-c/envelopes/")
@@ -64,9 +66,24 @@ def file_problem(f: dict[str, Any]) -> str | None:
     return f"{name}: not_in_low_risk_set"
 
 
+def latest_per_name(checks: list[dict[str, Any]], head_sha: str | None = None) -> list[dict[str, Any]]:
+    """Only the newest run of each (check name, producing app) on the exact head counts: a run superseded by a
+    newer one of the same check (concurrency cancel, re-run) must not block, and must not hide a newer failure.
+    A same-named check from another app is a different key, so it can never mask a failure."""
+    newest: dict[tuple[str, str], dict[str, Any]] = {}
+    for c in checks:
+        if head_sha is not None and c.get("head_sha", head_sha) != head_sha:
+            continue
+        key = (str(c.get("name")), str((c.get("app") or {}).get("id") or (c.get("app") or {}).get("slug") or ""))
+        if key not in newest or int(c.get("id") or 0) >= int(newest[key].get("id") or 0):
+            newest[key] = c
+    return list(newest.values())
+
+
 def common_problems(pr: dict[str, Any], files: list[dict[str, Any]], checks: list[dict[str, Any]],
                     head_sha: str) -> list[str]:
     why: list[str] = []
+    checks = latest_per_name(checks, head_sha)
     if pr.get("state") != "open" or pr.get("draft"):
         why.append("not_open_or_draft")
     if (pr.get("base") or {}).get("ref") != "main":
@@ -80,7 +97,7 @@ def common_problems(pr: dict[str, Any], files: list[dict[str, Any]], checks: lis
         why.append("branch_not_claude")
     if not files or len(files) > MAX_FILES:
         why.append("file_count")
-    by_name = {c.get("name"): c for c in checks if c.get("head_sha", head_sha) == head_sha}
+    by_name = {c.get("name"): c for c in checks if (c.get("app") or {}).get("id") == REQUIRED_APP_ID}
     for name in REQUIRED_CHECKS:
         if (by_name.get(name) or {}).get("conclusion") != "success":
             why.append(f"check_not_green:{name}")
@@ -151,17 +168,29 @@ def _gh(token: str, method: str, path: str, payload: dict | None = None) -> Any:
     return json.loads(raw) if raw else {}
 
 
+WAIT_ATTEMPTS = 12
+WAIT_SECONDS = 20
+
+
 def run(*, repo: str, pr_number: int, head_sha: str, token: str,
-        gh: Callable[..., Any] = _gh) -> dict[str, Any]:
-    pr = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}")
-    files = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}/files?per_page=100")
-    runs = gh(token, "GET", f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
-    klass, why = evaluate(pr, files, runs.get("check_runs", []), head_sha)
-    if klass is None:
-        return {"status": "not_eligible", "reasons": why}
-    gh(token, "PUT", f"/repos/{repo}/pulls/{pr_number}/merge",
-       {"sha": head_sha, "merge_method": "squash"})
-    return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha}
+        gh: Callable[..., Any] = _gh, sleep: Callable[[float], None] = time.sleep,
+        attempts: int = WAIT_ATTEMPTS) -> dict[str, Any]:
+    """Evaluate and merge. The independent reviewer starts when CI finishes, so when the ONLY thing missing is
+    its attestation, wait for it (bounded) instead of giving up and leaving the PR with no later trigger."""
+    result: dict[str, Any] = {"status": "not_eligible", "reasons": ["not_evaluated"]}
+    for attempt in range(max(1, attempts)):
+        pr = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}")
+        files = gh(token, "GET", f"/repos/{repo}/pulls/{pr_number}/files?per_page=100")
+        runs = gh(token, "GET", f"/repos/{repo}/commits/{head_sha}/check-runs?per_page=100")
+        klass, why = evaluate(pr, files, runs.get("check_runs", []), head_sha)
+        if klass is not None:
+            gh(token, "PUT", f"/repos/{repo}/pulls/{pr_number}/merge", {"sha": head_sha, "merge_method": "squash"})
+            return {"status": "merged", "class": klass, "pr": pr_number, "sha": head_sha}
+        result = {"status": "not_eligible", "reasons": why}
+        if why != ["attestation_missing"] or attempt == attempts - 1:
+            return result
+        sleep(WAIT_SECONDS)
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
