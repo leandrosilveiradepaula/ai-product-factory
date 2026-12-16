@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Protocol
@@ -296,9 +297,28 @@ class RestHandoffGitHub:
         self.repository = repository
         self._rest = rest
 
+    # GitHub's search API has a tight burst limit and answers 403/429 when it is hit repeatedly.
+    # Pace the calls and retry with a growing wait instead of failing the whole planning run.
+    _SEARCH_PAUSE = 2.5
+    _SEARCH_RETRY_WAITS = (15.0, 30.0, 60.0)
+
+    def _search_call(self, q: str) -> Any:
+        from .github_rest import GitHubRequestError
+
+        waits = list(self._SEARCH_RETRY_WAITS)
+        while True:
+            try:
+                rows = self._rest._call("GET", "/search/issues", query={"q": q, "per_page": "30"})
+                time.sleep(self._SEARCH_PAUSE)
+                return rows
+            except GitHubRequestError as exc:
+                if getattr(exc, "status", 0) not in (403, 429) or not waits:
+                    raise
+                time.sleep(waits.pop(0))
+
     def _search(self, kind: str, text: str) -> list[dict[str, Any]]:
         q = f'repo:{self.repository} is:{kind} in:body "{text}"'
-        rows = self._rest._call("GET", "/search/issues", query={"q": q, "per_page": "30"})
+        rows = self._search_call(q)
         items = (rows or {}).get("items", [])
         return [r for r in items if isinstance(r, dict) and text in (r.get("body") or "")]
 
