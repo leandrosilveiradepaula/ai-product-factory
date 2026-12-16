@@ -38,7 +38,21 @@ LOW_RISK_EXACT_ADDITIVE = ("tests/test_resident_agent_planner.py",)
 LOW_RISK_PREFIXES = ("docs/option-c/backlog/", "docs/option-c/envelopes/")
 LOW_RISK_DOCS = re.compile(r"^docs/[A-Za-z0-9_./-]+\.md$")
 # Reviewed class never covers these (D1: secrets, migrations and deploy stay outside any attestation).
-OUTSIDE_ATTESTATION_PREFIXES = ("supabase/migrations/", "deploy/")
+# Owner decision 16/12 (DEC-02): changes to the CI definition and to the merge/review machinery itself are merged
+# by the owner, because a PR could otherwise alter the checks that approve it.
+CI_DEFINITION_FILES = (
+    ".github/workflows/validate.yml",
+    ".github/workflows/factory-auto-merge.yml",
+    ".github/workflows/governance-review-shadow.yml",
+    "scripts/check_block1_focus.py",
+    "scripts/option_c_focus_candidate.py",
+    "scripts/option_c_ci_authority.py",
+    "scripts/option_c_ci_trust.json",
+    "scripts/factory_auto_merge.py",
+    "scripts/factory_auto_merge.json",
+    "scripts/governance_review.py",
+)
+OUTSIDE_ATTESTATION_PREFIXES = ("supabase/migrations/", "deploy/") + CI_DEFINITION_FILES
 # Low-risk class never covers these (they go through the reviewed class).
 NEVER_PREFIXES = (".github/", "scripts/", "supabase/", "src/", "deploy/", "apps/", ".factory/")
 ATTESTATION = "governance-review"

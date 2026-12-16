@@ -60,7 +60,8 @@ class AutoMerge(unittest.TestCase):
         self.assertIn("attestation_not_approve", self.ev(files, rejected))
 
     def test_migrations_deploy_and_invariants_are_never_attested(self):
-        for n in ("supabase/migrations/20261215_x.sql", "deploy/systemd/x.service"):
+        for n in ("supabase/migrations/20261215_x.sql", "deploy/systemd/x.service",
+                  ".github/workflows/validate.yml", "scripts/factory_auto_merge.py", "scripts/governance_review.py"):
             files = [{"filename": n, "status": "added", "patch": "+x"}]
             self.assertTrue(any("outside_attestation" in w for w in self.ev(files, self.attested(files))), n)
         gone = [{"filename": "scripts/check_block1_focus.py", "status": "removed", "patch": ""}]
