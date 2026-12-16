@@ -385,5 +385,6 @@
   "no_change_ok": [
     "FIN-004",
     "FIN-008"
-  ]
+  ],
+  "paused": true
 }

@@ -206,6 +206,8 @@ def run(*, backlog: dict[str, Any], generated: dict[str, Any], github: RestHando
         api_key: str, model: str, post: Callable | None = None) -> dict[str, Any]:
     """Pure decision + proposal. Returns {status:...} and, when proposing, the new generated file content."""
     repo = backlog["repository"]
+    if backlog.get("paused") is True:
+        return {"status": "not_needed", "reason": "owner_pause_switch"}
     states = [_state_of(item, github) for item in backlog["items"]]
     if not all_finished(states):
         return {"status": "not_needed", "reason": "backlog_has_open_work"}
