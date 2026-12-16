@@ -1,4 +1,105 @@
 {
   "schema": 1,
-  "items": []
+  "items": [
+    {
+      "task_id": "FIN-012",
+      "title": "Permitir limpar o filtro da tabela de resultados",
+      "objective": "Facilitar o retorno à tabela completa após uma busca sem resultados.",
+      "acceptance_criteria": [
+        "Quando houver um filtro ativo, a tabela oferece uma ação para limpá-lo.",
+        "Se o filtro não encontrar linhas, a tabela informa que não há resultados para o filtro atual.",
+        "Limpar o filtro restaura as linhas carregadas; a exportação CSV continua preservando os dados da tabela carregada.",
+        "Adicionar testes para filtro sem resultados e restauração das linhas."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultTable.tsx",
+        "tests/result-table.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-011"
+      ]
+    },
+    {
+      "task_id": "FIN-013",
+      "title": "Aceitar JSON manual com marcador BOM",
+      "objective": "Permitir colar retornos Watson válidos que comecem com o marcador Unicode BOM.",
+      "acceptance_criteria": [
+        "Um JSON válido precedido por BOM é processado como o mesmo JSON sem o marcador.",
+        "JSON malformado continua sendo rejeitado e não substitui um resultado válido por dados parciais.",
+        "Adicionar testes para JSON com BOM e para entrada malformada."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ManualWatsonResultInput.tsx",
+        "tests/manual-watson-result-input.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-012"
+      ]
+    },
+    {
+      "task_id": "FIN-014",
+      "title": "Anunciar carregamento para leitores de tela",
+      "objective": "Tornar as mensagens de carregamento perceptíveis sem exigir acompanhamento visual.",
+      "acceptance_criteria": [
+        "A mensagem de carregamento é exposta como uma região de status anunciada de forma não intrusiva.",
+        "O texto visual existente e o comportamento de carregamento permanecem inalterados.",
+        "Adicionar teste que verifique a região de status e sua mensagem."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/LoadingState.tsx",
+        "tests/loading-state.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-013"
+      ]
+    }
+  ]
 }
