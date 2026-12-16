@@ -100,6 +100,106 @@
       "dependencies": [
         "FIN-013"
       ]
+    },
+    {
+      "task_id": "FIN-015",
+      "title": "Expor a ordenação da tabela para leitores de tela",
+      "objective": "Tornar o estado de ordenação da tabela de resultados acessível.",
+      "acceptance_criteria": [
+        "O cabeçalho da coluna ordenada informa a direção atual por meio de aria-sort.",
+        "Ao alterar a coluna ou a direção, o atributo é atualizado e não permanece em outra coluna.",
+        "Testes cobrem ordenação ascendente, descendente e troca de coluna."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultTable.tsx",
+        "tests/result-table.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-014"
+      ]
+    },
+    {
+      "task_id": "FIN-016",
+      "title": "Proteger células da tabela no relatório Markdown",
+      "objective": "Preservar a estrutura da tabela do relatório quando valores contiverem caracteres especiais.",
+      "acceptance_criteria": [
+        "Valores com barra vertical, barra invertida ou quebra de linha não criam colunas ou linhas Markdown extras.",
+        "Os demais valores continuam legíveis e a ordem dos dados é preservada.",
+        "Testes cobrem esses caracteres em cabeçalhos e valores."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "lib/executive-report-markdown.ts",
+        "tests/executive-report-markdown.test.ts"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-015"
+      ]
+    },
+    {
+      "task_id": "FIN-017",
+      "title": "Distinguir tabela vazia de filtro sem resultados",
+      "objective": "Informar por que a tabela de resultados não apresenta linhas.",
+      "acceptance_criteria": [
+        "Quando o resultado carregado não contém linhas, a tabela informa que não há dados.",
+        "Quando há dados, mas o filtro não encontra correspondências, a tabela informa que nenhuma linha corresponde ao filtro.",
+        "A mudança não altera os dados carregados nem o comportamento de exportação CSV.",
+        "Testes cobrem os dois estados e o retorno das linhas após alterar o filtro."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultTable.tsx",
+        "tests/result-table.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-016"
+      ]
     }
   ]
 }
