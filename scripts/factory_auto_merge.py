@@ -64,9 +64,21 @@ def file_problem(f: dict[str, Any]) -> str | None:
     return f"{name}: not_in_low_risk_set"
 
 
+def latest_per_name(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Only the newest run of each check counts: a run superseded by a newer one on the same head
+    (concurrency cancel, re-run) must not block, and must not hide a newer failure either."""
+    newest: dict[str, dict[str, Any]] = {}
+    for c in checks:
+        name = str(c.get("name"))
+        if name not in newest or int(c.get("id") or 0) >= int(newest[name].get("id") or 0):
+            newest[name] = c
+    return list(newest.values())
+
+
 def common_problems(pr: dict[str, Any], files: list[dict[str, Any]], checks: list[dict[str, Any]],
                     head_sha: str) -> list[str]:
     why: list[str] = []
+    checks = latest_per_name(checks)
     if pr.get("state") != "open" or pr.get("draft"):
         why.append("not_open_or_draft")
     if (pr.get("base") or {}).get("ref") != "main":

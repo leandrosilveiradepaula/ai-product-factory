@@ -86,6 +86,14 @@ class AutoMerge(unittest.TestCase):
         self.assertTrue(self.ev([BACKLOG], checks=GREEN + [{"name": "z", "conclusion": "failure"}]))
         self.assertIn("head_sha_moved", m.evaluate(PR, [BACKLOG], GREEN, "b" * 40)[1])
 
+    def test_a_superseded_cancelled_run_does_not_block_but_a_newer_failure_does(self):
+        old = [{"name": n, "conclusion": "cancelled", "head_sha": SHA, "id": 1} for n in m.REQUIRED_CHECKS]
+        new = [{"name": n, "conclusion": "success", "head_sha": SHA, "id": 2} for n in m.REQUIRED_CHECKS]
+        self.assertEqual(self.klass([BACKLOG], old + new), "low_risk")
+        self.assertEqual(self.klass([BACKLOG], new + old), "low_risk")
+        bad = [{**c, "conclusion": "failure", "id": 3} for c in new]
+        self.assertIsNone(self.klass([BACKLOG], old + new + bad))
+
     def test_branch_fork_and_draft_block(self):
         self.assertIn("branch_not_claude", self.ev([BACKLOG], pr={**PR, "head": {**PR["head"], "ref": "main"}}))
         self.assertIn("fork", self.ev([BACKLOG], pr={**PR, "head": {**PR["head"], "repo": {"full_name": "x/y"}}}))
