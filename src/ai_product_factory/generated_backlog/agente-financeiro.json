@@ -200,6 +200,107 @@
       "dependencies": [
         "FIN-016"
       ]
+    },
+    {
+      "task_id": "FIN-018",
+      "title": "Navegação por teclado nas abas de resultado",
+      "objective": "Tornar a troca entre modos de resultado utilizável pelo teclado.",
+      "acceptance_criteria": [
+        "Com foco em uma aba, as setas movem o foco e selecionam a aba anterior ou seguinte, incluindo retorno nas extremidades.",
+        "Home e End selecionam, respectivamente, a primeira e a última aba.",
+        "As abas expõem o papel e o estado de seleção corretos; testes cobrem teclado e clique."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ResultModeTabs.tsx",
+        "tests/result-mode-tabs.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-017"
+      ]
+    },
+    {
+      "task_id": "FIN-019",
+      "title": "Ordenação previsível de valores ausentes",
+      "objective": "Manter valores ausentes no fim da tabela ao ordenar resultados.",
+      "acceptance_criteria": [
+        "Valores null e undefined ficam após os valores presentes tanto na ordenação crescente quanto na decrescente.",
+        "Números presentes são ordenados numericamente, incluindo negativos e zero; valores equivalentes mantêm a ordem original.",
+        "Testes cobrem ambas as direções, valores ausentes e empates."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "lib/result-table-sorting.ts",
+        "tests/result-table-sorting.test.ts"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-018"
+      ]
+    },
+    {
+      "task_id": "FIN-020",
+      "title": "Exportar histórico local em JSON",
+      "objective": "Permitir ao usuário baixar uma cópia do histórico de consultas armazenado localmente.",
+      "acceptance_criteria": [
+        "O painel oferece uma ação para baixar todos os registros carregados, independentemente do filtro de busca, em JSON legível.",
+        "A ação fica desabilitada quando o histórico está vazio e informa que o arquivo pode conter perguntas e SQL.",
+        "O download é gerado no navegador sem envio de dados; testes verificam conteúdo, filtro e estado vazio."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/QueryHistoryPanel.tsx",
+        "lib/history.ts",
+        "tests/query-history-panel.test.tsx",
+        "tests/history.test.ts"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-019"
+      ]
     }
   ]
 }
