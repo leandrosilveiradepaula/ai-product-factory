@@ -400,6 +400,105 @@
       "dependencies": [
         "FIN-022"
       ]
+    },
+    {
+      "task_id": "FIN-024",
+      "title": "Validar campos numéricos das configurações de PDF",
+      "objective": "Evitar que um campo vazio seja salvo silenciosamente como o valor mínimo.",
+      "acceptance_criteria": [
+        "Ao salvar com qualquer campo numérico de PDF vazio, exibir uma mensagem de validação e não chamar o salvamento.",
+        "Permitir corrigir o campo e salvar; manter a normalização existente de valores numéricos fora dos limites.",
+        "Adicionar testes para campos vazios, correção e normalização."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/InterfaceSettingsPanel.tsx",
+        "tests/interface-settings-panel.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-023"
+      ]
+    },
+    {
+      "task_id": "FIN-025",
+      "title": "Confirmar antes de apagar o JSON manual",
+      "objective": "Evitar a perda acidental de um retorno Watson colado.",
+      "acceptance_criteria": [
+        "Ao solicitar a limpeza de um JSON não vazio, pedir confirmação antes de chamar o callback de limpeza.",
+        "Cancelar a confirmação preserva o conteúdo; confirmar chama o callback uma vez.",
+        "Adicionar testes para confirmação, cancelamento e conteúdo vazio."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ManualWatsonResultInput.tsx",
+        "tests/manual-watson-result-input.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-024"
+      ]
+    },
+    {
+      "task_id": "FIN-026",
+      "title": "Tratar datas inválidas no painel de execuções shadow",
+      "objective": "Impedir que uma data inválida interrompa a renderização do painel de diagnóstico.",
+      "acceptance_criteria": [
+        "Datas inválidas exibem um texto de data indisponível sem lançar exceção.",
+        "Datas válidas continuam formatadas em pt-BR e datas ausentes mantêm o marcador atual.",
+        "Adicionar testes do painel com datas válida, inválida e ausente, sem chamadas externas reais."
+      ],
+      "priority": "p2",
+      "risk_class": "low",
+      "allowed_paths": [
+        "components/ShadowRunPanel.tsx",
+        "tests/shadow-run-panel.test.tsx"
+      ],
+      "protected_paths": [
+        ".github/",
+        "scripts/",
+        "migrations/",
+        "workflows/",
+        ".env.example",
+        "package.json",
+        "package-lock.json"
+      ],
+      "out_of_scope": [
+        "Integração Watson/n8n",
+        "Persistência no servidor",
+        "Mudança de identidade ou tenant"
+      ],
+      "dependencies": [
+        "FIN-025"
+      ]
     }
   ]
 }
