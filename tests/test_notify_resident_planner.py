@@ -63,6 +63,14 @@ class Notifier(unittest.TestCase):
         self.assertEqual(payload, {"ref": "main", "inputs": {"closed_issues": "170"}})
         self.assertEqual(N.run(self.state, self.seen, "tok", Opener())["status"], "no_change")
 
+    def test_blocked_task_issue_is_passed_for_closing_too(self):
+        write_state(self.state, {"issue-160": "MERGED"})
+        N.run(self.state, self.seen, "tok", Opener())
+        write_state(self.state, {"issue-160": "MERGED", "issue-203": "BLOCKED"})
+        op = Opener()
+        self.assertEqual(N.run(self.state, self.seen, "tok", op)["status"], "accepted")
+        self.assertEqual(op.sent[0][1], {"ref": "main", "inputs": {"closed_issues": "203"}})
+
     def test_failed_dispatch_is_retried_and_ignores_non_factory_keys(self):
         write_state(self.state, {"audit": "MERGED"})
         N.run(self.state, self.seen, "tok", Opener())

@@ -83,12 +83,12 @@ class Planner(unittest.TestCase):
         out = run(bl, gh, NOW + timedelta(hours=1))
         self.assertEqual(out["reason"], "task_in_flight")
 
-    def test_no_change_satisfies_dependents_only_when_the_backlog_allows_it(self):
+    def test_task_ended_without_candidate_never_stalls_its_dependents(self):
         bl = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]), no_change_ok=["FIN-010"])
         by_id = {"FIN-010": {"state": "closed_without_candidate"}}
         self.assertTrue(p._dependency_met("FIN-010", by_id, bl))
         strict = backlog(item("FIN-010"), item("FIN-011", deps=["FIN-010"]))
-        self.assertFalse(p._dependency_met("FIN-010", by_id, strict))
+        self.assertTrue(p._dependency_met("FIN-010", by_id, strict))
         by_id["FIN-010"]["state"] = "candidate_closed"
         self.assertFalse(p._dependency_met("FIN-010", by_id, bl))
 

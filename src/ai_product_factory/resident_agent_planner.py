@@ -71,10 +71,12 @@ def load_backlog(data: object) -> dict[str, Any]:
 
 
 def _dependency_met(task_id: str, by_id: dict[str, dict[str, Any]], backlog: dict[str, Any]) -> bool:
-    """Integrated, or closed without a candidate for a task where "already satisfied" is a valid outcome."""
-    state = by_id[task_id]["state"]
-    return state == "integrated" or (
-        state == "closed_without_candidate" and task_id in backlog.get("no_change_ok", []))
+    """Integrated, or ended by the agent without a candidate (NO_CHANGE or BLOCKED, issue closed as not planned).
+
+    Dependencies order the backlog; they do not carry content. A task the agent could not do must not stall the
+    whole cycle, so it stays in needs_attention while its dependents proceed. A rejected candidate does not count.
+    """
+    return by_id[task_id]["state"] in ("integrated", "closed_without_candidate")
 
 
 def close_no_change(backlog: dict[str, Any], github: RestHandoffGitHub, issue_numbers: list[int]) -> list[dict[str, Any]]:
